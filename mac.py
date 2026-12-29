@@ -61,6 +61,19 @@ def _pixels(x, y):
     return CG.CGDisplayModeGetPixelWidth(mode) / max(1, CG.CGDisplayModeGetWidth(mode)) if mode else 1.0
 
 
+_titles = {}
+
+
+def _title(wid, x, y, w):
+    """How tall the game's title bar is: 28 points, or 32 for newer apps on macOS 26. Goes by whether the
+    title bar's plain colour carries on past 28."""
+    if wid not in _titles:
+        strip = _copy(wid, (x + w * .1 + 60, y, w * .2, 40), int(w * .2), 40)
+        a = np.asarray(strip).astype(int)
+        _titles[wid] = 32 if abs(a[29:31] - a[20]).max() < 6 else 28
+    return _titles[wid]
+
+
 def roblox_box():
     """Screen box of the Roblox window while it can be seen, even if you last clicked elsewhere."""
     if problem():
@@ -71,11 +84,12 @@ def roblox_box():
         if i is None:
             return None
         pid, _, wid, _, (x, y, w, h) = windows[i]
-        # A full screen game hides the menu bar. Otherwise the window has a title bar, which isn't the game.
-        if any(o[3] == CG.CGWindowLevelForKey(CG.kCGMainMenuWindowLevelKey) for o in windows):
-            y, h = y + 28, h - 28
         if w <= 600 or h <= 300:
             return None
+        # A full screen game hides the menu bar. Otherwise the window has a title bar, which isn't the game.
+        if any(o[3] == CG.CGWindowLevelForKey(CG.kCGMainMenuWindowLevelKey) for o in windows):
+            bar = _title(wid, x, y, w)
+            y, h = y + bar, h - bar
         # the places we read from must be showing the game, not a window on top of it
         for o in windows[:i]:
             if o[0] in (pid, os.getpid()) or not 0 <= o[3] < 20:
@@ -129,30 +143,34 @@ def ask(keys):
 
 
 # ---------- screen grabs ----------
+_space = CG.CGColorSpaceCreateWithName(CG.kCGColorSpaceSRGB)
+
+
+def _copy(wid, at, w, h):
+    """A picture of part of one window, or of the screen if there's no window. `at` is in points, w and h in pixels."""
+    with objc.autorelease_pool():
+        only = CG.kCGWindowListOptionIncludingWindow if wid else CG.kCGWindowListOptionOnScreenOnly
+        pic = CG.CGWindowListCreateImage(CG.CGRectMake(*at), only, wid or CG.kCGNullWindowID,
+                                         CG.kCGWindowImageBoundsIgnoreFraming | CG.kCGWindowImageBestResolution)
+        if pic is None:
+            raise OSError("screen grab failed")
+        # drawn into plain sRGB at the size asked for, whatever the display uses
+        data = bytearray(w * h * 4)
+        to = CG.CGBitmapContextCreate(data, w, h, 8, w * 4, _space,
+                                      CG.kCGImageAlphaNoneSkipFirst | CG.kCGBitmapByteOrder32Little)
+        CG.CGContextSetInterpolationQuality(to, CG.kCGInterpolationHigh)
+        CG.CGContextDrawImage(to, CG.CGRectMake(0, 0, w, h), pic)
+        del to
+    return Image.frombytes("RGB", (w, h), bytes(data), "raw", "BGRX")
+
+
 class Grabber:
     """Copies just the game's window, so nothing of ours is ever in the picture."""
-
-    def __init__(self):
-        self.space = CG.CGColorSpaceCreateWithName(CG.kCGColorSpaceSRGB)
 
     def __call__(self, box):
         x0, y0, x1, y1 = box
         w, h, n = x1 - x0, y1 - y0, _game["scale"]
-        with objc.autorelease_pool():
-            at = CG.CGRectMake(x0 / n, y0 / n, w / n, h / n)
-            only = CG.kCGWindowListOptionIncludingWindow if _game["id"] else CG.kCGWindowListOptionOnScreenOnly
-            pic = CG.CGWindowListCreateImage(at, only, _game["id"] or CG.kCGNullWindowID,
-                                             CG.kCGWindowImageBoundsIgnoreFraming | CG.kCGWindowImageBestResolution)
-            if pic is None:
-                raise OSError("screen grab failed")
-            # drawn into plain sRGB at the size asked for, whatever the display uses
-            data = bytearray(w * h * 4)
-            to = CG.CGBitmapContextCreate(data, w, h, 8, w * 4, self.space,
-                                          CG.kCGImageAlphaNoneSkipFirst | CG.kCGBitmapByteOrder32Little)
-            CG.CGContextSetInterpolationQuality(to, CG.kCGInterpolationHigh)
-            CG.CGContextDrawImage(to, CG.CGRectMake(0, 0, w, h), pic)
-            del to
-        return Image.frombytes("RGB", (w, h), bytes(data), "raw", "BGRX")
+        return _copy(_game["id"], (x0 / n, y0 / n, w / n, h / n), w, h)
 
 
 # ---------- reading text ----------
@@ -364,3 +382,21 @@ def ui(face, size):
     """A font for Tk. macOS draws the same number about a quarter smaller. Below zero it's in pixels already."""
     size = round(size * 1.3) if size > 0 else size
     return ("Helvetica Neue", size) if face == "text" else ("Helvetica Neue", size, "bold")
+
+
+def _load(code):
+    """macOS functions are only looked up when first used, and two threads doing that at once can crash.
+    So look up every one named in this file now, while there's only one thread."""
+    for name in code.co_names:
+        for lib in (CG, AS, Vision):
+            getattr(lib, name, None)
+    for part in code.co_consts:
+        if hasattr(part, "co_names"):
+            _load(part)
+
+
+for _thing in list(globals().values()):
+    for _part in [_thing] + (list(vars(_thing).values()) if isinstance(_thing, type) else []):
+        _part = getattr(_part, "__func__", _part)
+        if getattr(_part, "__module__", "") == __name__ and hasattr(_part, "__code__"):
+            _load(_part.__code__)

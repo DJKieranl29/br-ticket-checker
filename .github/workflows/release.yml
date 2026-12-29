@@ -51,7 +51,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - {os: macos-15, chip: apple}
+          - {os: macos-26, chip: apple}
           - {os: macos-15-intel, chip: intel}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

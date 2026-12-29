@@ -204,6 +204,19 @@ def drive():
     os._exit(1 if bad else 0)
 
 
+def bigger():
+    """Some of GitHub's Macs start with a tiny display."""
+    d = CG.CGMainDisplayID()
+    modes = [(CG.CGDisplayModeGetWidth(m), CG.CGDisplayModeGetHeight(m), CG.CGDisplayModeGetPixelWidth(m), m)
+             for m in CG.CGDisplayCopyAllDisplayModes(d, {CG.kCGDisplayShowDuplicateLowResolutionModes: True}) or ()]
+    print("    display modes", sorted({m[:3] for m in modes}), flush=True)
+    best = [m for m in modes if 1080 <= m[1] <= 1300 and m[0] >= 1900]
+    if CG.CGDisplayBounds(d).size.height < 1000 and best:
+        print("    display changed", CG.CGDisplaySetDisplayMode(d, max(best, key=lambda m: m[2])[3], None), flush=True)
+        time.sleep(3)
+
+
+bigger()
 overlay_root = []
 make, make_table = panel.Window, overlay.Timetable
 
