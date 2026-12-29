@@ -2,6 +2,10 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.6.0 - 29 Dec 2026
+
+- **New: a ticket machine, for roleplay.** Turn it on in **Settings**, then press **Sell them a ticket** when a passenger's ticket is invalid. Pick the ticket, take a pretend payment and it prints. It's just for fun: you don't earn anything, and the game doesn't know about it.
+
 ## 1.5.1 - 29 Dec 2026
 
 - **It knows every station now.** Misread names like "Lcaton" are put right, even on stops that have been crossed out. If a name isn't like any station, it says **CHECK** instead of guessing.

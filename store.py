@@ -30,7 +30,7 @@ def save(path, data):
 class Settings:
     DEFAULTS = {"sound_valid": True, "sound_invalid": True, "boxes": True, "arrow": True, "pulse": True,
                 "colour": "Purple", "advice": True, "back": 30, "place": "Bottom right", "keys": True, "hint": True,
-                "guard": True, "sound_alarm": True, "updates": True,
+                "guard": True, "sound_alarm": True, "updates": True, "sell": False,
                 "table": [], "names": {}, "areas": {}}          # where the timetable is and what stations are called, if corrected
     COLOURS = {"Purple": "#a020ff", "Pink": "#ff2bd6", "Cyan": "#00d5ff", "Lime": "#8dff00"}
     PLACES = ("Bottom right", "Top right")

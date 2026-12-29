@@ -73,12 +73,13 @@ def keyed(d, x, y, text, f, small, z, ink):
             x += f.getlength(word.rstrip(",.") + " ") + (8 * z if end else 0)
 
 
-def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None, trip=None, flash=0):
+def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None, trip=None, flash=0, sell=False):
     """The panel as a picture, and where its buttons are: {name: (l, t, r, b)}.
 
     It's shaped like a ticket: a coloured stub you can read out of the corner of your eye, then the details.
     It stays dark on purpose. Orange and cream would be read as a real ticket, as it sits where they open.
-    lines: "What: why" each. trip: (from, to, what sort of ticket). flash: 0 to 1, how lit up it is as it appears."""
+    lines: "What: why" each. trip: (from, to, what sort of ticket). flash: 0 to 1, how lit up it is as it appears.
+    sell: offer the roleplay ticket machine."""
     z = 2 * k                                       # drawn double size, then shrunk, for smooth edges
     accent, icon = LOOKS[kind]
     verdict = kind in ("VALID", "INVALID", "CHECK", "STOP")
@@ -130,7 +131,8 @@ def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None, trip=N
         if sort and kind == "VALID":
             rows.append((18, lambda y: d.text((left * z, y), wrap(sort, text, room)[0], font=text, fill=soft, anchor="lm")))
     tip = tips[-1] if tips else ""
-    foot = 32 if tip else 0
+    offer = 36 if sell and kind == "INVALID" else 0
+    foot = (32 if tip else 0) + offer
     bar = 12 if part is not None else 0
     tall = max(84 if verdict else 60, 24 + sum(h for h, _ in rows))
     H, W = int((tall + foot + bar) * z), int(WIDTH * z)
@@ -144,7 +146,7 @@ def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None, trip=N
         y += h
     if tip:
         d.rectangle((stub * z, tall * z, W, H), fill=shade(back, (0, 0, 0), .35))
-        keyed(d, left * z, (tall + foot / 2) * z, tip, font("semi", 13 * z), font("bold", 12 * z), z, INK)
+        keyed(d, left * z, (tall + (foot - offer) / 2) * z, tip, font("semi", 13 * z), font("bold", 12 * z), z, INK)
     if bar:                                         # how far through the run
         t = (tall + foot - 3) * z
         d.rounded_rectangle((left * z, t, edge * z, t + 5 * z), 2.5 * z, fill=shade(back, (255, 255, 255), .14))
@@ -158,6 +160,11 @@ def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None, trip=N
         at = (15 + i * 7) * z
         d.ellipse(((stub - 1.5) * z, at - 1.5 * z, (stub + 1.5) * z, at + 1.5 * z), fill=shade(BG, (0, 0, 0), .4))
     hot = {}
+    if offer:                                       # sell them one, for roleplay
+        t = tall + foot - offer
+        d.rounded_rectangle((left * z, (t + 4) * z, edge * z, (t + 29) * z), 6 * z, fill=(255, 205, 0))
+        d.text(((left + edge) / 2 * z, (t + 16.5) * z), "Sell them a ticket (roleplay)", font=name, fill=(18, 32, 74), anchor="mm")
+        hot["sell"] = tuple(int(v * k) for v in (left, t + 4, edge, t + 29))
     if buttons and not verdict:
         for button, sign, x in (("settings", "\ue713", WIDTH - 44), ("close", "\ue711", WIDTH - 19)):
             glyph(d, (x * z, 18 * z), sign, 12 * z, FAINT, back)
@@ -600,8 +607,27 @@ class Window:
         tk.Label(mid, text="Found a mistake? Please add a picture. It's the quickest way for me to fix it.", bg=self.CARD,
                  fg=self.SOFT, font=system.ui("text", 10)).pack(pady=(10, 0))
 
+    def _scrolls(self, f):
+        """A frame that scrolls when there's more in it than fits."""
+        cv = tk.Canvas(f, bg=self.CARD, bd=0, highlightthickness=0)
+        bar = ttk.Scrollbar(f, command=cv.yview)
+        cv.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        cv.pack(side="left", fill="both", expand=True)
+        inside = tk.Frame(cv, bg=self.CARD)
+        at = cv.create_window(0, 0, window=inside, anchor="nw")
+        inside.bind("<Configure>", lambda e: cv.configure(scrollregion=(0, 0, e.width, e.height + 14)))
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(at, width=e.width))
+
+        def wheel(e):
+            if f.winfo_ismapped() and cv.yview() != (0.0, 1.0):
+                cv.yview_scroll((-1 if e.delta > 0 else 1) * 2, "units")
+        cv.configure(yscrollincrement=20)
+        self.win.bind("<MouseWheel>", wheel)            # everything in the window passes it up to here
+        return inside
+
     def _settings(self, f):
-        s = self.settings
+        s, f = self.settings, self._scrolls(f)
 
         def row(text):
             r = tk.Frame(f, bg=self.CARD)
@@ -642,6 +668,8 @@ class Window:
         choice("colour", "Box and arrow colour", list(s.COLOURS))
         switch("keys", "Keys: E to accept, reject or kick, Q to cancel")
         switch("hint", "Remind me of the keys if I'm on a ticket for a while")
+        self._head(f, "Roleplay")
+        switch("sell", "Ticket machine: sell passengers a new ticket if theirs is invalid. Just for fun, you don't earn anything")
         self._head(f, "Panel and journey")
         choice("place", "Panel position", s.PLACES)
         switch("advice", "Say when to check tickets")

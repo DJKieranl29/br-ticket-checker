@@ -14,6 +14,7 @@ import debug
 import keys
 import lens
 import panel
+import sell
 import system
 import trip
 import update
@@ -26,6 +27,22 @@ settings = Settings()
 LOG = DATA / "log.txt"
 HINT = 7                                            # seconds on one ticket before a reminder of the keys
 SOUNDS = {c.VALID: "valid.wav", c.INVALID: "invalid.wav", c.CHECK: "scan.wav"}
+
+
+class Eyes:
+    """Grabs the screen for the ticket reader, blanking out our ticket machine so its ticket is never read."""
+
+    def __init__(self, grab, table):
+        self.grab, self.table = grab, table
+
+    def __call__(self, box):
+        img, hide = self.grab(box), self.table.cover
+        if hide:
+            l, t = max(hide[0], box[0]) - box[0], max(hide[1], box[1]) - box[1]
+            r, b = min(hide[2], box[2]) - box[0], min(hide[3], box[3]) - box[1]
+            if r > l and b > t:
+                img.paste((24, 26, 32), (l, t, r, b))
+        return img
 
 
 def beep(verdict):
@@ -55,6 +72,7 @@ class Timetable(threading.Thread):
         super().__init__(daemon=True)
         self.stop, self.reset, self.now, self.version = stop, reset, c.Schedule(), 0
         self.box = None                             # the game, while it can be seen
+        self.cover = None                           # where our ticket machine is, if it's open
         self.extra = None                           # the debugger's share of the work
         self.find, self.missed = False, -99.0       # asked to look for the timetable; when that last failed
         self.busy = False                           # a ticket is being read right now
@@ -124,6 +142,11 @@ def new_passenger(boxes, sig, near, old):
         for b, x in zip(boxes, sig) for o, y in zip(near, old))
 
 
+def touches(b, game, other):
+    """True if a box inside the game overlaps one on the screen."""
+    return (b[0] + game[0] < other[2] and b[2] + game[0] > other[0] and b[1] + game[1] < other[3] and b[3] + game[1] > other[1])
+
+
 def remind(q, result, since, hinted, button, nudge=False):
     """Add the keys to the panel once a ticket has been open a while. Returns the reminder showing."""
     if not (result and settings["keys"]) or not nudge and (not settings["hint"] or time.perf_counter() - since < HINT):
@@ -165,7 +188,7 @@ def record(t, verdict, why, rules, sched, how, age):
 
 
 def worker(q, table, stop):
-    grab, reader = Grabber(), ThreadPoolExecutor(1)
+    grab, reader = Eyes(Grabber(), table), ThreadPoolExecutor(1)
     c.warm_up()
     memo, near, done, opened, read_at, shown = {}, [], None, None, 0.0, None
     picked, fix, result = (None, "", []), False, None
@@ -243,7 +266,9 @@ def worker(q, table, stop):
             sig, version = signature(img, boxes), table.version
             if locked:
                 late = locked == "missing" and len(boxes) > len(near)       # the Fourthcard turned up after all
-                if not late and not new_passenger(boxes, sig, near, done[1]):
+                size = box[2] - box[0], box[3] - box[1]
+                under = table.cover and any(touches(lens.back("ticket", *size, b), box, table.cover) for b in near)
+                if under or not late and not new_passenger(boxes, sig, near, done[1]):
                     # keep the highlights on the cards if they're dragged; stop once an error is picked
                     table.marks = [] if c.is_rejecting(button) and not picked[1] == "No ticket" else pointers(
                         picked[2], picked[0], boxes, img.size, box)
@@ -535,6 +560,7 @@ def main(screen=None):
     updates.start()
     finder = debug.Debug(root, settings, table, Highlights.CLEAR)
     window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates, table, finder)
+    machine = sell.Machine(root, lambda at: setattr(table, "cover", at))
     state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None, "since": None}
 
     def under(e):
@@ -551,6 +577,12 @@ def main(screen=None):
             system.back_to_game()
         elif name == "settings":
             window.show()
+        elif name == "sell":
+            now = table.now
+            here = now.rows.get(now.current)
+            machine.show(table.ticket and table.tickets.get(table.ticket), now.ordered(), here and here.name, state["box"],
+                         200 if settings["place"] == "Top right" else 60)
+            system.back_to_game()
         elif name:
             root.destroy()
     face.bind("<Button-1>", click)
@@ -581,14 +613,14 @@ def main(screen=None):
             state["since"] = item[0], time.perf_counter()
         age = time.perf_counter() - state["since"][1] if state["since"] else 9
         flash = next((v for end, v in ((.08, 1), (.16, .6), (.24, .3)) if age < end), 0)
-        item = item and (route, flash, flag, item[:4], round(item[4], 2) if len(item) > 4 and item[4] is not None else None, settings["place"])
+        item = item and (settings["sell"] and not machine.open, route, flash, flag, item[:4], round(item[4], 2) if len(item) > 4 and item[4] is not None else None, settings["place"])
         if item and item != state["last"]:
             state["last"] = item
-            route, flash, flag, (kind, title, why, box), part, place = item
+            offer, route, flash, flag, (kind, title, why, box), part, place = item
             state["box"] = units(box) if box else state["box"]
             x0, y0, x1, y1 = state["box"]
             k, n = (y1 - y0) / 1080 if y1 > y0 else 1, system.scale()
-            pic, state["hot"] = panel.render(kind, title, [f"{a}: {b}" if a else b for a, b in why], part, k * n, flag=flag, trip=route, flash=flash)
+            pic, state["hot"] = panel.render(kind, title, [f"{a}: {b}" if a else b for a, b in why], part, k * n, flag=flag, trip=route, flash=flash, sell=offer)
             w, h = round(pic.width / n), round(pic.height / n)
             if place == "Top right":                # between the clock and the coins
                 x, y = x1 - int(236 * k) - w, y0 + int(4 * k)

@@ -101,6 +101,7 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 | Boxes, arrow, pulse, colour | How it points out what's wrong |
 | Keys | Turns Q and E on or off |
 | Remind me of the keys | Shows the keys after 7 seconds on a ticket |
+| Ticket machine | [Sell passengers a pretend ticket](#roleplay-ticket-machine) when theirs is invalid. Off unless you turn it on |
 | Panel position | Bottom right or top right |
 | Say when to check tickets | The journey advice |
 | Stop me checking tickets while guarding | The alarm and covered button |
@@ -109,6 +110,18 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 | New train | Press this if you change service and it hasn't noticed |
 | Update by itself | Automatic updates |
 | Check now / Update now | Looks for an update, or installs one |
+
+## Roleplay ticket machine
+
+**This is only for show. You don't earn anything from it, and nothing changes in the game.**
+
+Turn on **Ticket machine** in Settings. When a passenger's ticket is invalid, or they don't have one, the panel gets a **Sell them a ticket** button.
+
+1. Pick where they're going and what sort of ticket. It starts from what was on their old one, and only sells types that are valid at the time.
+2. Press **Sell ticket**, then **Card** or **Cash**. The prices are made up.
+3. The ticket prints. Then reject their old ticket, or kick them off, in the game as usual.
+
+Drag the machine to move it. The checker ignores whatever is behind it, so keep it off the passenger's ticket.
 
 ## Updates
 
