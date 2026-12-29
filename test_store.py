@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from store import Tickets
+from store import Journeys, Tickets
 
 bad = 0
 
@@ -43,4 +43,17 @@ T.clock = lambda: datetime(2026, 12, 29, 5, next(tick))
 ids = [T.put(None, e("VALID"), im) for _ in range(4)]
 T.later.submit(int).result()
 ok("oldest dropped, marked ones kept", T.get(a) and not T.get(b) and not (d / "shots" / f"{b}.webp").exists() and len(T.all) == 3, [t["id"] for t in T.all])
+J = Journeys(d / "j.json", lambda: datetime(2026, 12, 29, 5, 30))
+J.score(4000)
+J.arrived("T", "B", None, ("A", "D"))
+J.score(4010); J.score(4025)
+ok("points go to the journey", J.open["points"] == 25 and J.earned == 25, J.open)
+J.score(4825); J.score(4025)
+ok("a misreading is undone", J.open["points"] == 25 and J.earned == 25, J.open)
+J.score(3000); J.score(3005); J.score(30050)
+ok("spending and silly leaps don't count", J.open["points"] == 30, J.open)
+J.left("T", "B", None, ("D", "A"))
+ok("from and to are kept", (J.open["from"], J.open["to"]) == ("A", "D"), J.open)
+J.finish(); J.score(30060)
+ok("points paid at the very end still count", J.all[-1]["points"] == 40, J.all)
 print("failed:", bad)

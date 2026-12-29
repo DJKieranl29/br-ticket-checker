@@ -321,10 +321,10 @@ class Window:
         self.win.after(1500, self._watch)
 
     def _journeys(self, f):
-        self._head(f, "Past journeys")
-        box, self.trips = self._table(f, (("When", 130, "w"), ("Train", 200, "w"), ("Stops", 60, "e"),
-                                          ("Average run", 100, "e"), ("Average guarding", 120, "e"),
-                                          ("Valid", 60, "e"), ("Invalid", 60, "e")), 7)
+        self.score = self._head(f, "Past journeys")
+        box, self.trips = self._table(f, (("When", 115, "w"), ("Train", 130, "w"), ("From", 145, "w"), ("To", 145, "w"),
+                                          ("Stops", 50, "e"), ("Avg run", 65, "e"), ("Avg guarding", 95, "e"),
+                                          ("Valid", 50, "e"), ("Invalid", 55, "e"), ("Points", 60, "e")), 7)
         box.pack(fill="both", expand=True, padx=14)
         self.which = self._head(f, "Stops")
         box, self.stops = self._table(f, (("Arrived", 80, "w"), ("Station", 260, "w"),
@@ -419,14 +419,18 @@ class Window:
         mean = lambda v: clock(sum(v) / len(v)) if v else ""
         with self.journeys.lock:
             every = [(i, dict(j, stops=[dict(x) for x in j["stops"]])) for i, j in enumerate(self.journeys.all)][::-1]
+            now, earned = self.journeys.points, self.journeys.earned
+        self.score.config(text="Past journeys" + (
+            f"   \u2022   {now:,} points, {earned:,} earned since you opened this" if now is not None else ""))
         keep = self.trips.selection()
         self.shown = {str(i): j for i, j in every}
         self.trips.delete(*self.trips.get_children())
         for i, j in every:
             when = f"{j['started'][8:10]}/{j['started'][5:7]} at {j['started'][11:16]}"
             self.trips.insert("", "end", iid=str(i), values=(
-                when, j["train"] or "Unknown", len(j["stops"]), mean([x["run"] for x in j["stops"] if x["run"]]),
-                mean([x["guarding"] for x in j["stops"] if x["guarding"]]), j["valid"], j["invalid"]))
+                when, j["train"] or "Unknown", *self._ends(j), len(j["stops"]), mean([x["run"] for x in j["stops"] if x["run"]]),
+                mean([x["guarding"] for x in j["stops"] if x["guarding"]]), j["valid"], j["invalid"],
+                f"{j['points']:,}" if "points" in j else ""))
         pick = keep[0] if keep and keep[0] in self.shown else (str(every[0][0]) if every else None)
         if pick:
             self.trips.selection_set(pick)
@@ -439,6 +443,13 @@ class Window:
         self.guard.delete(*self.guard.get_children())
         for key, v in sorted(dict(self.times.data["guarding"]).items(), key=lambda kv: -mid(kv[1])):
             self.guard.insert("", "end", values=(key, clock(mid(v)), clock(min(v)), clock(max(v)), len(v)))
+
+    @staticmethod
+    def _ends(j):
+        """(from, to) of the route. Journeys from before this was kept go by the stops you worked."""
+        names = [x["name"] for x in j["stops"] if x["name"] != "Unknown stop"]
+        return (j.get("from") or (names[0] if names else ""),
+                j.get("to") or (names[-1] if len(names) > 1 and j.get("ended") else ""))
 
     def _stops(self):
         self.stops.delete(*self.stops.get_children())

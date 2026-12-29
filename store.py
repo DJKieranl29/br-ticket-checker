@@ -56,10 +56,13 @@ class Settings:
 class Journeys:
     """One entry per train: its stops with timings, and the tickets checked on it."""
     KEEP = 200
+    LEAP = 2000                                         # nothing pays this much at once, so it's a misreading
 
     def __init__(self, path=HERE / "journeys.json", clock=datetime.now):
         self.path, self.clock, self.lock = path, clock, threading.RLock()
         self.all, self.open, self.last = load(path, []), None, None
+        self.points = self.before = None                # your points now, and before they last changed
+        self.earned = self.gain = 0                     # since the program opened, and at the last change
 
     def current(self, train=""):
         with self.lock:
@@ -73,6 +76,8 @@ class Journeys:
             if self.open is None:
                 self.open = {"started": now.isoformat(timespec="seconds"), "train": train, "stops": [],
                              "valid": 0, "invalid": 0}
+                if self.points is not None:
+                    self.open["points"] = 0
                 self.all = self.all[-self.KEEP + 1:] + [self.open]
             self.open["train"] = self.open["train"] or train
             self.open["seen"] = now.isoformat(timespec="seconds")
@@ -85,16 +90,25 @@ class Journeys:
                 self._write()
             self.open = self.last = None
 
-    def arrived(self, train, name, run):
+    @staticmethod
+    def _route(j, route):
+        """Where the train started and is going. The first reading stays: the timetable changes when it turns round."""
+        for key, name in zip(("from", "to"), route):
+            if name and not j.get(key):
+                j[key] = name
+
+    def arrived(self, train, name, run, route=()):
         with self.lock:
             j = self.current(train)
+            self._route(j, route)
             j["stops"].append({"name": name or "Unknown stop", "at": f"{self.clock():%H:%M}",
                                "run": run and round(run), "guarding": None})
             self._write()
 
-    def left(self, train, name, guarding):
+    def left(self, train, name, guarding, route=()):
         with self.lock:
             j = self.current(train)
+            self._route(j, route)
             if not j["stops"] or j["stops"][-1]["name"] != (name or "Unknown stop"):
                 self.arrived(train, name, None)
             j["stops"][-1]["guarding"] = guarding and round(guarding)
@@ -109,6 +123,26 @@ class Journeys:
             j[key] += 1
             self.last = key
             self._write()
+
+    def score(self, n):
+        """Your points as the game shows them. What you gain goes to this journey; spending isn't taken off."""
+        with self.lock:
+            if n == self.points:
+                return
+            if self.points is None:
+                gain = 0
+            elif n == self.before:
+                gain = -self.gain                       # back to what it was: the last reading was wrong
+            else:
+                gain = n - self.points if 0 < n - self.points <= self.LEAP else 0
+            self.before, self.points, self.gain = self.points, n, gain
+            self.earned += gain
+            j = self.open
+            if j is None and self.all and self.clock() - datetime.fromisoformat(self.all[-1]["seen"]) < timedelta(minutes=5):
+                j = self.all[-1]                        # paid just after the journey ended
+            if j is not None:
+                j["points"] = max(0, j.get("points", 0) + gain)
+                self._write()
 
     def _write(self):
         save(self.path, self.all)

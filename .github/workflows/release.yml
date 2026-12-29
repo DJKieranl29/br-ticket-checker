@@ -1,4 +1,4 @@
-# Push a tag like v1.0.1 and this tests the code, builds the .exe and the Mac apps, and puts them in Releases.
+# Push a tag like v1.0.1 and this tests the code, builds the .exe and puts it in Releases.
 name: Release
 on:
   push:
@@ -47,41 +47,8 @@ jobs:
           name: windows
           path: dist/br-ticket-checker.exe
 
-  mac:
-    strategy:
-      matrix:
-        include:
-          - {os: macos-26, chip: apple}
-          - {os: macos-15-intel, chip: intel}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - run: python -m pip install -q -r requirements.txt pyinstaller==6.22.3
-      - name: Test
-        run: |
-          for t in checker trip store keys update game; do
-            python test_$t.py > out.txt 2>&1 || { cat out.txt; exit 1; }
-            if grep "^FAIL" out.txt; then exit 1; fi
-          done
-      - name: Build
-        run: |
-          python -m PyInstaller --noconfirm --clean br-ticket-checker.spec
-          "dist/Ticket checker.app/Contents/MacOS/ticket-checker" --selftest
-          codesign --verify --deep "dist/Ticket checker.app"
-          ditto -c -k --keepParent "dist/Ticket checker.app" br-ticket-checker-mac-${{ matrix.chip }}.zip
-      - uses: actions/upload-artifact@v7
-        with:
-          name: mac-${{ matrix.chip }}
-          path: br-ticket-checker-mac-${{ matrix.chip }}.zip
-
   publish:
-    needs: [exe, mac]
+    needs: exe
     runs-on: ubuntu-latest
     permissions:
       contents: write

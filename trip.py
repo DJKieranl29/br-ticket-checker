@@ -56,6 +56,13 @@ def waiting(text):
     return fuzz.partial_ratio(c.look("waiting for driver"), c.look(text)) >= 80
 
 
+def points(pic):
+    """The number in a picture of the points counter, or None."""
+    lines = c.ocr(ImageOps.expand(ImageOps.autocontrast(ImageOps.grayscale(pic)), 12, 20), scale=3, invert=True)
+    said = re.sub(r"[\s,.]", "", lines[0][2]) if len(lines) == 1 else ""
+    return int(said) if re.fullmatch(r"[0-9]{1,8}", said) else None
+
+
 def clock(seconds):
     s = max(0, int(round(seconds)))
     return f"{s // 60}:{s % 60:02d}"
@@ -133,6 +140,11 @@ class Trip:
     def name(sched, t):
         return sched.rows[t].name if t in sched.rows else ""
 
+    def route(self, sched):
+        """(first stop, last stop) of the timetable, each blank until that end of the list has been seen."""
+        ts = sched._times()
+        return (self.name(sched, ts[0]) if ts and sched.top else "", self.name(sched, ts[-1]) if ts and sched.bottom else "")
+
     # ----- what just happened -----
     def see(self, kind, sched, now, minute):
         """Tell it which message is showing (or None), about twice a second."""
@@ -159,7 +171,7 @@ class Trip:
                 self.journeys.finish()
             self.at, self.since, self.exact, self.last_run, self.delay = sched.current, now, False, None, 0
             if self.journeys:
-                self.journeys.arrived(sched.train, self.name(sched, self.at), None)
+                self.journeys.arrived(sched.train, self.name(sched, self.at), None, self.route(sched))
         if self.state == "station" and now - self.since > 5400 or self.state == "running" and now - self.since > 1800:
             self.forget()
 
@@ -177,7 +189,7 @@ class Trip:
         if here is not None:
             self.delay = self._gap(minute, here)
         if self.journeys:
-            self.journeys.arrived(sched.train, self.name(sched, here), self.last_run)
+            self.journeys.arrived(sched.train, self.name(sched, here), self.last_run, self.route(sched))
 
     def _first(self, sched):
         """True at the start of the route, where the train waits for its departure time."""
@@ -203,7 +215,7 @@ class Trip:
         if self.at is not None:
             self.delay = self._gap(minute, self.at)
         if self.journeys:
-            self.journeys.left(sched.train, self.name(sched, self.at), spent)
+            self.journeys.left(sched.train, self.name(sched, self.at), spent, self.route(sched))
         self.state, self.since, self.exact, self.pending = "running", now, sharp, None
 
     # ----- what to say -----
@@ -272,6 +284,7 @@ class Watch(threading.Thread):
         self.blocking = ""                              # the same, but only when tickets mustn't be checked
         self.waited = 0.0
         self.judged = lambda title, why, new: None      # told when the game says a ticket was judged wrongly
+        self.scored, self.score = 0.0, None             # when the points were last read, and what they said
         self.slipped, self.told = 0.0, None             # when that note was last showing, and what it said
 
     @staticmethod
@@ -283,6 +296,17 @@ class Watch(threading.Thread):
     def where(W, H):
         k = H / 1080
         return int(W / 2 - 87 * k), int(30 * k), int(W / 2 + 87 * k), int(100 * k)
+
+    def _points(self, grab, box, now):
+        """Read the points counter, top right, every couple of seconds. Two readings must agree."""
+        if not self.trip.journeys or now - self.scored < 2:
+            return
+        self.scored = now
+        k = (box[3] - box[1]) / 1080
+        n = points(grab((int(box[2] - 225 * k), int(box[1] + 14 * k), int(box[2] - 129 * k), int(box[1] + 54 * k))))
+        if n is not None and n == self.score:
+            self.trip.journeys.score(n)
+        self.score = n
 
     def _slip(self, grab, box, now):
         """Read the whole note, reasons and all, and pass it on. It can take a moment to slide in."""
@@ -350,6 +374,7 @@ class Watch(threading.Thread):
                     self.line = self.trip.advice(sched, now)
                     if self.guarding and (self.line is None or self.trip.state != "station"):
                         self.line = "Guarding", self.guarding, True, None
+                    self._points(grab, box, now)
                 else:
                     self.guarding = self.blocking = ""
             except Exception:
