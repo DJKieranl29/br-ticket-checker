@@ -1,0 +1,251 @@
+"""Everything that talks to Windows itself."""
+import asyncio
+import ctypes
+import os
+import threading
+import time
+import winsound
+from ctypes import wintypes
+
+from PIL import Image
+from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
+from winrt.windows.media.ocr import OcrEngine
+from winrt.windows.storage.streams import DataWriter
+
+u = ctypes.windll.user32
+ctypes.windll.shcore.SetProcessDpiAwareness(2)
+u.FindWindowW.restype = u.GetForegroundWindow.restype = u.GetParent.restype = wintypes.HWND
+u.WindowFromPoint.restype, u.WindowFromPoint.argtypes = wintypes.HWND, [wintypes.POINT]
+u.GetAncestor.restype, u.GetAncestor.argtypes = wintypes.HWND, [wintypes.HWND, wintypes.UINT]
+u.IsIconic.argtypes = [wintypes.HWND]
+u.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+u.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+u.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+u.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+u.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+
+Q, E = 0x51, 0x45
+HELD = (0x01, 0x02, 0x11, 0x12, 0x5B, 0x5C)         # mouse buttons, Ctrl, Alt, Windows
+_ours = set()                                       # our own windows that may sit over the game
+
+
+# ---------- the game's window ----------
+def playing():
+    """Roblox's window, if it's open at all."""
+    return u.FindWindowW("WINDOWSCLIENT", "Roblox") or u.FindWindowW(None, "Roblox")
+
+
+def roblox_box():
+    """Screen box of the Roblox window while it can be seen, even if you last clicked elsewhere."""
+    h = playing()
+    if not h or u.IsIconic(h):
+        return None
+    r, p = wintypes.RECT(), wintypes.POINT(0, 0)
+    u.GetClientRect(h, ctypes.byref(r))
+    u.ClientToScreen(h, ctypes.byref(p))
+    if r.right <= 600:
+        return None
+    if u.GetForegroundWindow() != h:
+        # the places we read from must be showing the game, not a window on top of it
+        for fx, fy in ((.53, .977), (.5, .4), (.35, .6), (.65, .6), (.05, .93), (.965, .95)):
+            at = wintypes.POINT(p.x + int(r.right * fx), p.y + int(r.bottom * fy))
+            if u.GetAncestor(u.WindowFromPoint(at), 2) not in _ours | {h}:
+                return None
+    return p.x, p.y, p.x + r.right, p.y + r.bottom
+
+
+def in_front():
+    h = u.FindWindowW("WINDOWSCLIENT", "Roblox")
+    return bool(h) and u.GetForegroundWindow() == h
+
+
+def back_to_game():
+    """Our windows never take focus here, so there's nothing to give back."""
+
+
+def scale():
+    """Screen pixels for each unit Tk draws in."""
+    return 1
+
+
+def problem():
+    """What's stopping it from working, or ""."""
+    return ""
+
+
+def ask(keys):
+    """Ask for any permission it needs."""
+
+
+# ---------- screen grabs ----------
+_u, _g = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+_P = ctypes.c_void_p
+for f, res, args in (
+        (_u.GetDC, _P, [_P]), (_g.CreateCompatibleDC, _P, [_P]), (_g.SelectObject, _P, [_P, _P]),
+        (_g.DeleteObject, wintypes.BOOL, [_P]),
+        (_g.CreateDIBSection, _P, [_P, _P, wintypes.UINT, ctypes.POINTER(_P), _P, wintypes.DWORD]),
+        (_g.BitBlt, wintypes.BOOL, [_P] + [ctypes.c_int] * 4 + [_P, ctypes.c_int, ctypes.c_int, wintypes.DWORD])):
+    f.restype, f.argtypes = res, args
+
+
+class _Header(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("w", wintypes.LONG), ("h", wintypes.LONG), ("planes", wintypes.WORD),
+                ("bits", wintypes.WORD), ("comp", wintypes.DWORD), ("img", wintypes.DWORD), ("xp", wintypes.LONG),
+                ("yp", wintypes.LONG), ("used", wintypes.DWORD), ("imp", wintypes.DWORD)]
+
+
+class Grabber:
+    """Keeps its buffers between calls. Use each one from a single thread."""
+
+    def __init__(self):
+        self.screen, self.mem, self.cache = _u.GetDC(None), None, {}
+
+    def __call__(self, box):
+        x0, y0, x1, y1 = box
+        w, h = x1 - x0, y1 - y0
+        if (w, h) not in self.cache:
+            if len(self.cache) > 6:                 # the window was resized a lot
+                for _, bmp, _ in self.cache.values():
+                    _g.DeleteObject(bmp)
+                self.cache.clear()
+            head = _Header(ctypes.sizeof(_Header), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+            bits, dc = _P(), _g.CreateCompatibleDC(self.screen)
+            bmp = _g.CreateDIBSection(self.screen, ctypes.byref(head), 0, ctypes.byref(bits), None, 0)
+            _g.SelectObject(dc, bmp)
+            self.cache[w, h] = (dc, bmp, bits)
+        dc, _, bits = self.cache[w, h]
+        if not _g.BitBlt(dc, 0, 0, w, h, self.screen, x0, y0, 0x00CC0020):
+            raise OSError("screen grab failed")
+        return Image.frombytes("RGB", (w, h), ctypes.string_at(bits, w * h * 4), "raw", "BGRX")
+
+
+# ---------- reading text ----------
+_local = threading.local()          # the Windows reader does one job at a time, so one per thread
+
+
+def can_read():
+    return OcrEngine.try_create_from_user_profile_languages() is not None
+
+
+def read_lines(g):
+    """Text in a greyscale picture: a list of lines, each a list of words (text, left, top, right, bottom)."""
+    if not hasattr(_local, "engine"):
+        _local.engine = OcrEngine.try_create_from_user_profile_languages()
+        _local.loop = asyncio.new_event_loop()
+    w = DataWriter()
+    w.write_bytes(g.tobytes())
+    bmp = SoftwareBitmap.create_copy_from_buffer(w.detach_buffer(), BitmapPixelFormat.GRAY8, g.width, g.height)
+
+    async def go():
+        return await _local.engine.recognize_async(bmp)
+
+    box = lambda word: (lambda r: (word.text, r.x, r.y, r.x + r.width, r.y + r.height))(word.bounding_rect)
+    return [[box(word) for word in line.words] for line in _local.loop.run_until_complete(go()).lines]
+
+
+# ---------- sound ----------
+def play(path, loop=False):
+    winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT
+                       | (winsound.SND_LOOP if loop else 0))
+
+
+def hush():
+    winsound.PlaySound(None, winsound.SND_PURGE)
+
+
+# ---------- our windows ----------
+def float_window(w, through=False, clear=None, alpha=1.0, hidden=False):
+    """Make a Tk window float over the game without taking focus. Returns what place() needs.
+    through: clicks go to the game. clear: the colour to see through. hidden: left out of screen grabs."""
+    w.attributes("-topmost", True, "-alpha", alpha)
+    if clear:
+        w.attributes("-transparentcolor", clear)
+    w.update_idletasks()
+    h = u.GetParent(w.winfo_id()) or w.winfo_id()
+    # never takes focus, not in alt-tab
+    u.SetWindowLongW(h, -20, u.GetWindowLongW(h, -20) | 0x08000000 | 0x80 | (0x80020 if through else 0))
+    if hidden:
+        u.SetWindowDisplayAffinity(h, 0x11)
+        _ours.add(h)
+    return h
+
+
+def place(h, x, y, w, ht):
+    """Straight through Windows: Tk resizes these but doesn't reliably move them."""
+    u.SetWindowPos(h, -1, x, y, w, ht, 0x0010 | 0x0200)     # topmost, without taking focus
+
+
+def see_through(pic, clear):
+    """The panel's picture as Tk should be given it."""
+    return pic
+
+
+def dark_bar(w):
+    dark, bar = ctypes.c_int(1), u.GetAncestor(ctypes.c_void_p(w.winfo_id()), 2)
+    ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(bar), 20, ctypes.byref(dark), 4)
+
+
+# ---------- mouse and keyboard ----------
+def cursor():
+    p = wintypes.POINT()
+    u.GetCursorPos(ctypes.byref(p))
+    return p.x, p.y
+
+
+def held(key):
+    return bool(u.GetAsyncKeyState(key) & 0x8000)
+
+
+class Mouse:
+    def pos(self):
+        return cursor()
+
+    def move(self, x, y):
+        u.SetCursorPos(x, y)
+        u.mouse_event(1, 1, 0, 0, 0)                # a nudge each way, so the game sees it arrive
+        u.mouse_event(1, -1, 0, 0, 0)
+
+    def button(self, down):
+        u.mouse_event(2 if down else 4, 0, 0, 0, 0)
+
+
+# ---------- odds and ends ----------
+def hurry():
+    """Short bursts of work: don't queue behind everything else on a busy PC."""
+    k = ctypes.windll.kernel32
+    k.GetCurrentProcess.restype = wintypes.HANDLE
+    k.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k.SetPriorityClass(k.GetCurrentProcess(), 0x8000)       # above normal
+
+
+def open_file(path):
+    os.startfile(path)
+
+
+def message(text):
+    u.MessageBoxW(None, text, "Ticket checker", 0x40)
+
+
+def alone(wait):
+    """False if the checker is already open. After an update the last one may still be closing."""
+    k = ctypes.windll.kernel32
+    end = time.monotonic() + wait
+    while True:
+        h = k.CreateMutexW(None, False, "BRTicketChecker")
+        if k.GetLastError() != 183:
+            return True                                 # kept until this program ends
+        k.CloseHandle(ctypes.c_void_p(h))
+        if time.monotonic() > end:
+            return False
+        time.sleep(.3)
+
+
+F = "C:/Windows/Fonts/"
+FACES = {"bold": (F + "segoeuib.ttf", 0), "semi": (F + "seguisb.ttf", 0), "text": (F + "segoeui.ttf", 0), "icon": (F + "segmdl2.ttf", 0)}
+_UI = {"text": "Segoe UI", "semi": "Segoe UI Semibold", "black": "Segoe UI Black"}
+
+
+def ui(face, size):
+    """A font for Tk."""
+    return _UI[face], size

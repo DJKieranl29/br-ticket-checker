@@ -2,11 +2,9 @@
 
 Only looks at pixels. It never touches the Roblox process, clicks or types.
 """
-import asyncio
 import json
 import os
 import re
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -15,27 +13,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 from rapidfuzz import fuzz
-from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
-from winrt.windows.media.ocr import OcrEngine
-from winrt.windows.storage.streams import DataWriter
 
+import system
 from paths import DATA
 
 VALID, INVALID, CHECK = "VALID", "INVALID", "CHECK"
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
-_local = threading.local()          # the Windows reader does one job at a time, so one per thread
 _pool = ThreadPoolExecutor(4)
-
-
-def _recognise(bmp):
-    if not hasattr(_local, "engine"):
-        _local.engine = OcrEngine.try_create_from_user_profile_languages()
-        _local.loop = asyncio.new_event_loop()
-
-    async def go():
-        return await _local.engine.recognize_async(bmp)
-
-    return _local.loop.run_until_complete(go())
 
 
 def warm_up():
@@ -51,24 +35,16 @@ def ocr(img, scale=3, invert=False, gap=999):
     if invert:
         g = ImageOps.invert(g)
     g = ImageOps.autocontrast(g.resize((g.width * scale, g.height * scale), Image.LANCZOS))
-    w = DataWriter()
-    w.write_bytes(g.tobytes())
-    bmp = SoftwareBitmap.create_copy_from_buffer(
-        w.detach_buffer(), BitmapPixelFormat.GRAY8, g.width, g.height)
-
     out = []
-    for line in _recognise(bmp).lines:
-        words, seg = list(line.words), []
+    for words in system.read_lines(g):
+        seg = []
         for i, word in enumerate(words):
             seg.append(word)
-            r = word.bounding_rect
-            nxt = words[i + 1].bounding_rect.x if i + 1 < len(words) else None
-            if nxt is not None and nxt - (r.x + r.width) < gap * scale:
+            if i + 1 < len(words) and words[i + 1][1] - word[3] < gap * scale:
                 continue
-            rs = [w.bounding_rect for w in seg]
-            l, t = min(r.x for r in rs) / scale, min(r.y for r in rs) / scale
-            r_, b = max(r.x + r.width for r in rs) / scale, max(r.y + r.height for r in rs) / scale
-            out.append((l, (t + b) / 2, " ".join(w.text for w in seg), (int(l), int(t), int(r_), int(b))))
+            l, t = min(w[1] for w in seg) / scale, min(w[2] for w in seg) / scale
+            r, b = max(w[3] for w in seg) / scale, max(w[4] for w in seg) / scale
+            out.append((l, (t + b) / 2, " ".join(w[0] for w in seg), (int(l), int(t), int(r), int(b))))
             seg = []
     return sorted(out, key=lambda x: x[1])
 
