@@ -24,6 +24,8 @@ def selftest():
         boot.picture()
     if VERSION not in [v[0] for v in news.Changelog().all]:
         return 1
+    if not c.stations.codes:
+        return 1
     if not all((ASSETS / f).exists() for f in ("valid.wav", "invalid.wav", "alarm.wav", "logo.png")) or not overlay.main:
         return 1
     if not system.can_read():

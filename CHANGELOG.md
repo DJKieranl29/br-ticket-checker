@@ -2,6 +2,12 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.5.1 - 29 Dec 2026
+
+- **It knows every station now.** Misread names like "Lcaton" are put right, even on stops that have been crossed out. If a name isn't like any station, it says **CHECK** instead of guessing.
+- **Fixed:** whose train it is could be counted as a stop.
+- **New stations** can be added to [the list](https://github.com/DJKieranl29/br-ticket-checker/blob/main/stations.txt) on GitHub, and everyone gets them without an update.
+
 ## 1.5.0 - 29 Dec 2026
 
 - **New look for the panel.** It's shaped like a ticket, with a big coloured end you can read out of the corner of your eye. It shows where the ticket is from and to, what's wrong with it, and which keys to press.

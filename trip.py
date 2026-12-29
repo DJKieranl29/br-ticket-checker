@@ -16,6 +16,7 @@ from PIL import ImageOps
 from rapidfuzz import fuzz
 
 import checker as c
+from stations import stations
 import lens
 from paths import DATA as HERE
 from store import load, save
@@ -77,9 +78,22 @@ class Times:
         self.data = load(path, {})
         self.data.setdefault("runs", {})
         self.data.setdefault("guarding", {})
+        self._tidy()
+
+    def _tidy(self):
+        """Put right the names kept from before there was a list of stations."""
+        right = lambda n: stations.find([n])[0] or n
+        for kind in ("runs", "guarding"):
+            out = {}
+            for key, v in self.data[kind].items():
+                key = " > ".join(right(n) for n in key.split(" > "))
+                out[key] = (out.get(key, []) + v)[-10:]
+            self.data[kind] = out
 
     def _name(self, name):
         """The spelling already on file, as the timetable reads slightly differently each time."""
+        if real := stations.name(name):
+            return real
         known = {n for key in self.data["runs"] for n in key.split(" > ")} | set(self.data["guarding"])
         return name if name in known else next((n for n in sorted(known) if c.same(name, n, 90)), name)
 

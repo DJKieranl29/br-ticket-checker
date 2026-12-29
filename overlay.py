@@ -497,6 +497,8 @@ def main(screen=None):
 
     q, stop, reset = queue.Queue(), threading.Event(), threading.Event()
     c.Schedule.fix = settings["names"]
+    c.stations.add(settings["names"].values())
+    c.stations.refresh()
     lens.areas = lens.sane(settings["areas"])
     if lens.areas != settings["areas"]:
         settings.set("areas", lens.areas)

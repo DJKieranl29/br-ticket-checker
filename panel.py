@@ -528,6 +528,7 @@ class Window:
     def _names(self, names):
         self.settings.set("names", names)
         c.Schedule.fix = names
+        c.stations.add(names.values())
         self.table.reset.set()                          # read it again with the right names
 
     def _changelog(self, f):

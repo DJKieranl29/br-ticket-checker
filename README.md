@@ -134,7 +134,7 @@ Updates never touch it. To use your own sounds, put a `valid.wav`, `invalid.wav`
 
 ## Privacy
 
-It sends nothing about you anywhere. The only connection it makes is to GitHub, for updates and the changelog. Nothing is reported unless you send it yourself.
+It sends nothing about you anywhere. The only connection it makes is to GitHub, for updates, the changelog and the list of stations. Nothing is reported unless you send it yourself.
 
 It keeps a full picture of the game for each ticket in the `tickets` folder with [your files](#your-files), which can include the game's chat and other players' names. It keeps the last 500, plus any mistakes. Delete the `tickets` folder and `tickets.json` with the checker closed to clear them.
 
@@ -149,7 +149,9 @@ You can show it where things are on your screen.
 
 For the timetable you can also press **Find it** to have it look for itself, drag the bar to move the box, or drag the purple corner to resize it. The empty part at the top is fine: a longer timetable fills it.
 
-If it's only getting a station's name wrong, click that station in the **Debug** tab, type the right name and press **Save**.
+It knows every station in [this list](stations.txt), so most misread names are put right by themselves. Is a station missing? [Tell me](https://github.com/DJKieranl29/br-ticket-checker/issues/new?template=problem.yml).
+
+If it's still getting a station's name wrong, click that station in the **Debug** tab, type the right name and press **Save**.
 
 Still stuck? [Tell me here](https://github.com/DJKieranl29/br-ticket-checker/issues/new?template=problem.yml), and please add a picture.
 

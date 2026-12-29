@@ -1,0 +1,72 @@
+# 2026-12-29
+# Every station in the game: its three-letter code, then its name. The ticket checker reads this list from GitHub.
+# To add a station, add a line and change the date at the top. Names and codes from https://britishrailway.fandom.com/wiki/Category:Stations
+ABR Abbey Road
+ARK Arkley
+ASB Ashby-In-Kirkside
+ASH Ashdean
+ADB Ashdean Bridge
+AST Astley
+MAC Avonhill Maycross
+AVH Avonhill Silverton
+BAH Barnsbury & Holloway
+BTR Bawtry Road
+BCF Beckford
+BGN Belmond Green
+BRL Bramleigh
+BFE Broomfield
+BYH Brynmouth
+CRE Cressford
+CUF Cuffley
+DHR Durnham Road
+ELD Eldford
+ETH Elmtree House
+FRH Fairholt
+FYR Fayre
+FLT Fleetwood
+FSD Forestdale
+FOR Fortis Green
+FTJ Freston Junction
+GWI Gwithen
+HAW Hawley
+HEN Henley Park
+HUL Hulme Heath
+ISQ Islington Square
+IVE Ive
+KWP Kenwood Palace
+LGS Langstead
+LLW Lanlowen
+LTN Leaton
+LSG Lisgarren
+LBW Longbow
+LBB Longbow Beach
+MRF Mereford
+MRN Meryon
+MIL Mill Bridge
+NST New Street
+NHS Newhurst
+NOR Norrington
+NTC Northcote
+OSH Osidge Hill
+PAL Palmers Way
+PNC Pencarn
+RBP Rosebury Park
+RTN Rowton
+RLN Russell Lane
+SAL Saltcombe
+STC St Celyn
+SPF St Porthen Ferry Road
+SPV St Porthen, Victoria Road
+STL Stirling Street
+STO Stonebrook Town
+SYD Syde-On-Sea
+THF Thornfield Main Line
+THW Thornfield West
+TUF Tuffnell Town
+UNS Union Street
+VHD Victoria Docks
+VHR Victoria Harbour
+WAL Wallsend
+NOW West Norrington
+WHS Whetstone
+WHM Worham

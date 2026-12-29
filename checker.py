@@ -16,6 +16,7 @@ from rapidfuzz import fuzz
 
 import system
 from paths import DATA
+from stations import look, norm, stations
 
 VALID, INVALID, CHECK = "VALID", "INVALID", "CHECK"
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
@@ -54,18 +55,6 @@ def crisp(img):
     """Sharpen tiny dark-on-light text, which otherwise reads R as P or A."""
     g = ImageOps.autocontrast(ImageOps.grayscale(img))
     return g.filter(ImageFilter.UnsharpMask(1.2, 180, 0))
-
-
-def norm(s):
-    return re.sub(r"[^a-z]", "", s.lower())
-
-
-def look(s):
-    """Fold letters the reader mixes up, so Flcctwood still equals Fleetwood."""
-    s = norm(s)
-    for a, b in (("cl", "d"), ("rn", "m"), ("e", "c"), ("i", "l"), ("j", "l")):
-        s = s.replace(a, b)
-    return s
 
 
 def same(a, b, need=85):
@@ -230,7 +219,8 @@ class Codes:
 
     def fix(self, t):
         """Use the codes to pull apart names that ran together, and to correct misread ones."""
-        a, b = (*(self.known.get(c, "") for c in t.codes), "", "")[:2]
+        known = {**self.known, **stations.codes}
+        a, b = (*(known.get(c, "") for c in t.codes), "", "")[:2]
         for text in t.joined:
             if a and not t.dest:                        # what's left after the first name is the second
                 cut = max(range(3, len(text) + 1), key=lambda i: fuzz.ratio(look(text[:i]), look(a)))
@@ -245,7 +235,7 @@ class Codes:
         for part, field_, name in (("From", "origin", a), ("To", "dest", b)):
             read = getattr(t, field_)
             # a name that clearly says some other station we know beats a possibly misread code
-            other = read and any(n != name and same(read, n, 92) for n in self.known.values())
+            other = read and any(n != name and same(read, n, 92) for n in known.values())
             if name and not other and read != name:
                 if read:
                     t.more.setdefault(part, []).append(read)
@@ -253,6 +243,20 @@ class Codes:
 
 
 codes = Codes()
+
+
+def proper_names(t):
+    """Put misread station names right. False if one still isn't a station we know."""
+    good = True
+    for part, field_ in (("From", "origin"), ("To", "dest")):
+        read = getattr(t, field_)
+        name = stations.name(read) or stations.find([read, *t.more.get(part, [])])[0]
+        if name and name != read:
+            if read:
+                t.more.setdefault(part, []).append(read)
+            setattr(t, field_, name)
+        good = good and bool(name)
+    return good or not stations.codes
 
 
 def dated(text):
@@ -506,6 +510,8 @@ def read_ticket(img, boxes, memo=None):
             ticket.dated = paper_label(crop, k) or paper_label(crisp(crop), k)
     if ticket is None and smartcard_waiting(img):
         ticket = read_smartcard(img)
+    if ticket:
+        proper_names(ticket)
     if memo is not None:
         if not card or card == HIDDEN or card.endswith("..."):
             card = memo.get("card") or card     # keep the title from before it was covered
@@ -594,7 +600,8 @@ def read_quick(img, boxes, memo):
             t.dated = label.result()
     elif popup and (at := popup.result()):
         t = read_popup(img, *at)
-    ok = t is None and smart is not None or bool(t and t.kind and t.origin and t.dest and t.day and (t.dated or not t.is_return))
+    known = not t or proper_names(t)
+    ok = t is None and smart is not None or bool(known and t and t.kind and t.origin and t.dest and t.day and (t.dated or not t.is_return))
 
     name, until = memo.get("card", ""), memo.get("until")
     if card:
@@ -731,7 +738,7 @@ def _find(img, scale, dx, dy, H):
 @dataclass
 class Stop:
     name: str
-    clean: bool = False                 # read before it was crossed out
+    clean: bool = False                 # sure of it: a station we know, or read before it was crossed out
     reads: set = field(default_factory=set)
 
 
@@ -801,6 +808,13 @@ class Schedule:
                 a[y, x0:x1] = pick(a[y - 1, x0:x1], a[y + 1, x0:x1])
         return Image.fromarray(a.clip(0, 255).astype("uint8"))
 
+    @staticmethod
+    def _crossed(g, k, y):
+        """True for a stop with a line through it."""
+        a = np.asarray(g)[max(0, int(y - 8 * k)):int(y + 8 * k), int(22 * k):int(158 * k)] > 110
+        need, on = int(28 * k) + 1, np.cumsum(np.pad(a, ((0, 0), (1, 0))), axis=1)
+        return bool((on[:, need:] - on[:, :-need] == need).any())
+
     @classmethod
     def _right(cls, name):
         """The name you've said this is, or the name as read."""
@@ -855,20 +869,24 @@ class Schedule:
                 if abs(ly - y) < 12 * k and x < 60 * k and not re.search(r"\d", s) \
                         and not same(s, "Terminate", 75):
                     s = " ".join(re.sub(r"[^A-Za-z'.&\- ]", "", s).split())
-                    if len(norm(s)) > 2:
+                    if len(norm(s)) > 2 and not (train and same(s, train, 80)):    # that's whose train it is
                         yield self._right(s)
 
         found = {}
         for t, y in times.items():
             clean = next(names(plain, y), None)
             reads = {n for ls in struck for n in names(ls, y)}
-            if not clean and len(self.rows.get(t, Stop("")).reads) < 3:
+            crossed = self._crossed(g, k, y)
+            every = lambda: reads | ({clean} if clean else set())
+            name, sure = stations.find(every(), crossed)
+            if not sure and (crossed or not clean) and len(self.rows.get(t, Stop("")).reads) < 3:
                 row = g.crop((int(20 * k), int(y - 13 * k), int(157 * k), int(y + 13 * k)))
                 for pick in (np.maximum, np.minimum):
                     one = self._unstrike(row, k, pick, 0)
                     reads |= {n for scale in (2, 4) for n in names(
                         [(0, y, l[2], None) for l in ocr(one, scale=scale, invert=True)], y)}
-            found[t] = Stop(clean or next(iter(sorted(reads)), ""), bool(clean), reads | ({clean} if clean else set()))
+                name, sure = stations.find(every(), crossed)
+            found[t] = Stop(name or clean or next(iter(sorted(reads)), ""), sure or bool(clean) and not crossed, every())
 
         if self._changed(found, fits):
             self.reset()
@@ -890,6 +908,8 @@ class Schedule:
                 old.reads |= new.reads
                 if new.clean:
                     old.name, old.clean = new.name, True
+                elif name := stations.find(old.reads, True)[0]:
+                    old.name = name
 
         # Stops only count as neighbours if they were on screen together, one row apart. So
         # scrolling too fast, or a row we couldn't read, leaves a gap instead of a wrong "complete".
@@ -941,14 +961,17 @@ class Schedule:
 
     def find(self, *names):
         """Best stop for any reading of a station name, and how alike they are (0-100)."""
-        best = ("", 0)
+        best, real = ("", 0), stations.name(names[0])
         for r in self.rows.values():
-            for a in names:
-                for b in r.reads | {r.name}:
-                    if a and b:
-                        score = fuzz.ratio(look(a), look(b))
-                        if score > best[1]:
-                            best = (r.name, score)
+            score = max((fuzz.ratio(look(a), look(b)) for a in ([real] if real else names)
+                         for b in (r.reads if real and r.reads else r.reads | {r.name}) if a and b), default=0)
+            if real and stations.name(r.name):          # both are stations we know, so alike isn't good enough
+                if stations.name(r.name) == real:
+                    score = 100 if r.clean else max(score, 90)
+                else:
+                    score = min(score, 50 if r.clean else 84)
+            if score > best[1]:
+                best = (r.name, score)
         return best
 
 
@@ -1077,6 +1100,8 @@ def check(t, rules, sched):
             unsure.append((label, "can't see the schedule"))
         elif score >= 74 or score >= 55 and not sched.is_clean(stop):
             unsure.append((label, f"{name}, probably {stop}"))
+        elif stations.codes and not stations.name(name):
+            unsure.append((label, f"{name} isn't a station I know"))
         elif sched.complete:
             bad.append((label, f"we don't call at {name}"))
         elif sched.fits:

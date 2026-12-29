@@ -15,7 +15,8 @@ T = lambda **k: c.Ticket(**{**dict(kind="Super Off-Peak Single", origin="Fleetwo
                                    day=date(2026, 12, 28), first=False), **k})
 cases = [
     ("good", T(), R(), c.VALID), ("misread letter", T(dest="Wallsencl"), R(), c.VALID),
-    ("station not served", T(dest="Leeton"), R(), c.INVALID),
+    ("station not served", T(dest="Leaton"), R(), c.INVALID),
+    ("not a station", T(dest="Any Permitted"), R(), c.CHECK),
     ("old date", T(day=date(2026, 12, 27)), R(), c.INVALID),
     ("type not listed", T(), R(allowed=["Anytime", "Off-Peak"]), c.INVALID),
     ("off-peak isn't super", T(kind="Off-Peak Single"), R(allowed=["Super Off-Peak"]), c.INVALID),
