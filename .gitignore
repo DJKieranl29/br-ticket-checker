@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+
+# yours: stays on this PC
+settings.json
+timings.json
+journeys.json
+tickets.json
+tickets/
+station_codes.json
+card_colours.json
+*.log
+log*.txt
+update_skipped.txt
+*.part

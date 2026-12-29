@@ -1,0 +1,439 @@
+"""How the overlay looks: the small panel over the game, and the window behind its cog."""
+import ctypes
+import os
+import tkinter as tk
+from tkinter import ttk
+
+from PIL import Image, ImageDraw, ImageFont, ImageTk
+
+F = "C:/Windows/Fonts/"
+FACES = {"bold": "segoeuib.ttf", "semi": "seguisb.ttf", "text": "segoeui.ttf", "icon": "segmdl2.ttf"}
+CLEAR = (1, 2, 3)
+BG, EDGE, INK, SOFT, FAINT = (22, 24, 31), (58, 62, 76), (244, 246, 250), (176, 182, 196), (122, 128, 144)
+#        accent colour, icon
+LOOKS = {"VALID": ((52, 184, 104), "\ue73e"), "INVALID": ((186, 58, 66), "\ue711"), "CHECK": ((184, 128, 24), "\ue7ba"),
+         "STOP": ((214, 40, 48), "\ue7ba"), "SOON": ((184, 128, 24), "\ue7ba"), "IDLE": ((96, 104, 128), "\ue7c0"), "BUSY": ((96, 104, 128), "\ue721")}
+WIDTH = 372
+_fonts = {}
+
+
+def font(face, size):
+    key = face, int(size)
+    if key not in _fonts:
+        _fonts[key] = ImageFont.truetype(F + FACES[face], int(size))
+    return _fonts[key]
+
+
+def wrap(text, f, width):
+    lines = [""]
+    for word in text.split():
+        trial = (lines[-1] + " " + word).strip()
+        if lines[-1] and f.getlength(trial) > width:
+            lines.append(word)
+        else:
+            lines[-1] = trial
+    return lines
+
+
+def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None):
+    """The panel as a picture, and where its two buttons are: {name: (l, t, r, b)}."""
+    z = 2 * k                                       # drawn double size, then shrunk, for smooth edges
+    accent, icon = LOOKS[kind]
+    verdict = kind in ("VALID", "INVALID", "CHECK", "STOP")
+    big, small = font("bold", (25 if verdict else 17) * z), font("text", 13.5 * z)
+    room = (WIDTH - 72 - 16 - (0 if verdict or not buttons else 52)) * z
+    heads = wrap(title, big, room)
+    body = [w for l in lines if l for w in wrap(l, small, (WIDTH - 72 - 16) * z)][:5]
+    hh, bh = (31 if verdict else 23) * z, 19 * z
+    H = int(max(64 * z, 14 * z + hh * len(heads) + bh * len(body) + 14 * z) + (8 * z if part is not None else 0))
+    W = int(WIDTH * z)
+    img = Image.new("RGB", (W, H), CLEAR)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((0, 0, W - 1, H - 1), 14 * z, fill=BG, outline=accent if verdict else EDGE, width=max(2, int(1.5 * z)))
+    mid = (H - (8 * z if part is not None else 0)) / 2
+    d.ellipse((16 * z, mid - 20 * z, 56 * z, mid + 20 * z), fill=accent)
+    d.text((36 * z, mid), icon, font=font("icon", 19 * z), fill=INK, anchor="mm")
+    y = mid - (hh * len(heads) + bh * len(body)) / 2
+    for line in heads:
+        d.text((72 * z, y + hh / 2), line, font=big, fill=INK, anchor="lm")
+        y += hh
+    for line in body:
+        d.text((72 * z, y + bh / 2), line, font=small, fill=SOFT, anchor="lm")
+        y += bh
+    if part is not None:
+        l, r, t = 16 * z, W - 16 * z, H - 13 * z
+        d.rounded_rectangle((l, t, r, t + 4 * z), 2 * z, fill=(48, 52, 64))
+        if part > .01:
+            d.rounded_rectangle((l, t, l + max(4 * z, (r - l) * min(1, part)), t + 4 * z), 2 * z, fill=accent)
+    hot = {}
+    if buttons and not verdict:
+        for name, sign, x in (("settings", "\ue713", WIDTH - 46), ("close", "\ue711", WIDTH - 21)):
+            d.text((x * z, 19 * z), sign, font=font("icon", 12 * z), fill=FAINT, anchor="mm")
+            hot[name] = tuple(int(v * k) for v in (x - 12, 6, x + 12, 32))
+    if verdict and kind != "STOP" and flag is not None:     # mark this one as wrong
+        ink = (255, 196, 64) if flag else FAINT
+        d.text(((WIDTH - 24) * z, 22 * z), "\ue7c1", font=font("icon", 15 * z), fill=ink, anchor="mm")
+        d.text(((WIDTH - 38) * z, 22 * z), "Marked wrong" if flag else "Wrong?", font=font("text", 11.5 * z), fill=ink, anchor="rm")
+        hot["flag"] = tuple(int(v * k) for v in (WIDTH - (130 if flag else 92), 6, WIDTH - 6, 40))
+    small_img = img.resize((W // 2, H // 2), Image.LANCZOS)
+    # see-through corners need the exact clear colour, not a blend with it
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, W - 1, H - 1), 14 * z, fill=255)
+    mask = mask.resize(small_img.size, Image.LANCZOS).point(lambda v: 255 if v > 127 else 0)
+    solid = Image.new("RGB", small_img.size, CLEAR)
+    solid.paste(small_img, mask=mask)
+    return solid, hot
+
+
+def clock(s):
+    return "" if s is None else f"{int(s) // 60}:{int(s) % 60:02d}"
+
+
+class Window:
+    """Journeys, timings and settings. An ordinary window, so it can sit on another monitor."""
+    BG, CARD, INK, SOFT, HOT = "#14161c", "#1e212b", "#f4f6fa", "#a9b0c0", "#8a5cff"
+
+    def __init__(self, root, settings, journeys, times, new_train, tickets=None, updates=None):
+        self.root, self.settings, self.journeys, self.times, self.new_train = root, settings, journeys, times, new_train
+        self.tickets, self.seen, self.only_wrong = tickets, None, False
+        self.updates = updates
+        self.win = None
+
+    def show(self):
+        if self.win and self.win.winfo_exists():
+            self.refresh()
+            self.win.deiconify(); self.win.lift(); self.win.focus_force()
+            return
+        w = self.win = tk.Toplevel(self.root)
+        w.withdraw()                                # until it is styled
+        w.title("Ticket checker")
+        w.configure(bg=self.BG)
+        w.geometry("1040x810")
+        w.minsize(940, 700)
+        st = ttk.Style(w)
+        st.theme_use("clam")
+        st.configure("TNotebook", background=self.BG, borderwidth=0, tabmargins=(14, 12, 14, 0))
+        st.configure("TNotebook.Tab", background=self.BG, foreground=self.SOFT, font=("Segoe UI Semibold", 11),
+                     padding=(16, 8), borderwidth=0)
+        st.map("TNotebook.Tab", background=[("selected", self.CARD)], foreground=[("selected", self.INK)])
+        st.layout("TNotebook.Tab", [("Notebook.tab", {"sticky": "nswe", "children": [
+            ("Notebook.padding", {"sticky": "nswe", "children": [("Notebook.label", {"sticky": ""})]})]})])
+        for n, back in (("Treeview", self.CARD), ("Treeview.Heading", self.CARD)):
+            st.configure(n, background=back, fieldbackground=back, foreground=self.INK, borderwidth=0,
+                         relief="flat", font=("Segoe UI", 10), rowheight=30)
+        st.configure("Treeview.Heading", foreground=self.SOFT, font=("Segoe UI Semibold", 9), padding=(6, 6))
+        st.map("Treeview.Heading", background=[("active", self.CARD)])
+        st.map("Treeview", background=[("selected", "#39305c")], foreground=[("selected", self.INK)])
+        st.configure("Vertical.TScrollbar", background="#343948", troughcolor=self.CARD, borderwidth=0, arrowcolor=self.SOFT)
+        flat = dict(bordercolor=self.CARD, lightcolor=self.CARD, darkcolor=self.CARD)
+        for n in ("Treeview", "Treeview.Heading", "Vertical.TScrollbar"):
+            st.configure(n, **flat)
+        for n in ("TNotebook", "TNotebook.Tab"):
+            st.configure(n, bordercolor=self.BG, lightcolor=self.BG, darkcolor=self.BG)
+        st.map("TNotebook.Tab", expand=[("selected", (0, 0, 0, 0))], padding=[("selected", (16, 8))],
+               lightcolor=[("selected", self.CARD)], bordercolor=[("selected", self.CARD)])
+        st.map("Vertical.TScrollbar", background=[("disabled", self.CARD), ("active", "#454b5e")],
+               arrowcolor=[("disabled", self.CARD)])
+        st.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+        st.configure("TFrame", background=self.CARD)
+        book = ttk.Notebook(w)
+        book.pack(fill="both", expand=True, padx=8, pady=(0, 10))
+        w.update_idletasks()
+        dark, bar = ctypes.c_int(1), ctypes.windll.user32.GetAncestor(ctypes.c_void_p(w.winfo_id()), 2)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(bar), 20, ctypes.byref(dark), 4)   # dark title bar
+        badge = Image.new("RGBA", (64, 64))
+        d = ImageDraw.Draw(badge)
+        d.ellipse((0, 0, 63, 63), fill=self.HOT)
+        d.text((32, 32), "\ue7c0", font=font("icon", 36), fill="white", anchor="mm")
+        self.badge = ImageTk.PhotoImage(badge, master=w)
+        w.iconphoto(False, self.badge)
+        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Settings")}
+        for n, f in self.tabs.items():
+            book.add(f, text=n)
+        self.book = book
+        self._tickets(self.tabs["Tickets"])
+        self._journeys(self.tabs["Journeys"])
+        self._timings(self.tabs["Timings"])
+        self._settings(self.tabs["Settings"])
+        book.bind("<<NotebookTabChanged>>", lambda e: self.refresh())
+        self.refresh()
+        w.deiconify()
+        w.after(1500, self._watch)
+
+    def _table(self, parent, cols, height=8):
+        f = ttk.Frame(parent)
+        t = ttk.Treeview(f, columns=[c for c, _, _ in cols], show="headings", height=height, selectmode="browse")
+        for c, width, side in cols:
+            t.heading(c, text=c, anchor=side)
+            t.column(c, width=width, anchor=side, stretch=True)
+        bar = ttk.Scrollbar(f, command=t.yview)
+        t.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        t.pack(side="left", fill="both", expand=True)
+        return f, t
+
+    def _head(self, parent, text):
+        l = tk.Label(parent, text=text, bg=self.CARD, fg=self.INK, font=("Segoe UI Semibold", 12), anchor="w")
+        l.pack(fill="x", padx=18, pady=(16, 4))
+        return l
+
+    def _tickets(self, f):
+        top = tk.Frame(f, bg=self.CARD)
+        top.pack(fill="x", padx=18, pady=(14, 4))
+        self.count = tk.Label(top, bg=self.CARD, fg=self.INK, font=("Segoe UI Semibold", 12), anchor="w")
+        self.count.pack(side="left")
+        self.filter = tk.Label(top, font=("Segoe UI Semibold", 9), padx=12, pady=4, cursor="hand2")
+        self.filter.pack(side="right")
+
+        def flip(e):
+            self.only_wrong = not self.only_wrong
+            self._fill_tickets()
+        self.filter.bind("<Button-1>", flip)
+        low = tk.Frame(f, bg=self.CARD)
+        low.pack(side="bottom", fill="x", padx=18, pady=14)
+        box, self.list = self._table(f, (("Time", 80, "w"), ("From", 130, "w"), ("To", 130, "w"), ("Ticket", 155, "w"),
+                                         ("Result", 70, "w"), ("Why", 245, "w"), ("Marked", 150, "w")), 8)
+        box.pack(fill="both", expand=True, padx=14)
+        self.list.tag_configure("INVALID", foreground="#ff8a8f")
+        self.list.tag_configure("VALID", foreground="#7fe0a3")
+        self.list.tag_configure("CHECK", foreground="#ffc861")
+        self.list.bind("<<TreeviewSelect>>", lambda e: self._ticket())
+        # the picture, beside what was read and how to mark it
+        self.shot = tk.Label(low, bg="#14161c", cursor="hand2", bd=0)
+        self.shot.pack(side="left")
+        self.shot.bind("<Button-1>", lambda e: self._open())
+        side = tk.Frame(low, bg=self.CARD)
+        side.pack(side="left", fill="both", expand=True, padx=(16, 0))
+        self.about = tk.Label(side, bg=self.CARD, fg=self.SOFT, font=("Segoe UI", 9), justify="left", anchor="nw", wraplength=420)
+        self.about.pack(fill="x")
+        row = tk.Frame(side, bg=self.CARD)
+        row.pack(side="bottom", fill="x")
+        self.note = tk.Entry(row, bg="#14161c", fg=self.INK, insertbackground=self.INK, relief="flat", font=("Segoe UI", 10))
+        self.note.pack(fill="x", ipady=6)
+        for ev in ("<Return>", "<FocusOut>"):
+            self.note.bind(ev, lambda e: self._note())
+        tk.Label(side, text="What did it get wrong? (saves by itself)", bg=self.CARD, fg=self.SOFT,
+                 font=("Segoe UI", 9), anchor="w").pack(side="bottom", fill="x", pady=(8, 2))
+        marks = tk.Frame(side, bg=self.CARD)
+        marks.pack(side="bottom", fill="x", pady=(8, 0))
+        self.marks = {}
+        for text in ("It was right", *(self.tickets.WRONG if self.tickets else ())):
+            b = tk.Label(marks, text=text, font=("Segoe UI Semibold", 9), padx=9, pady=4, cursor="hand2")
+            b.pack(side="left", padx=(0, 5))
+            b.bind("<Button-1>", lambda e, v="" if text == "It was right" else text: self._mark(v))
+            self.marks["" if text == "It was right" else text] = b
+        self.picked = None
+
+    def _fill_tickets(self):
+        if not self.tickets:
+            return
+        with self.tickets.lock:
+            every = [dict(t) for t in reversed(self.tickets.all)]
+            self.seen = self.tickets.version
+        wrong = [t for t in every if t["wrong"] or t.get("game")]
+        told = sum(bool(t.get("game")) for t in every)
+        self.count.config(text=f"{len(every)} tickets, {sum(bool(t['wrong']) for t in every)} marked wrong"
+                          + (f", {told} told off by the game" if told else ""))
+        self.filter.config(text="Only mistakes", bg=self.HOT if self.only_wrong else "#343948",
+                           fg="white" if self.only_wrong else self.SOFT)
+        at, keep = self.list.yview()[0], self.picked
+        self.list.delete(*self.list.get_children())
+        for t in wrong if self.only_wrong else every:
+            when = t["at"][11:16] if t["at"][:10] == every[0]["at"][:10] else f"{t['at'][8:10]}/{t['at'][5:7]} {t['at'][11:16]}"
+            self.list.insert("", "end", iid=t["id"], tags=(t["verdict"],), values=(
+                when, t["from"], t["to"], t["kind"] or ("None shown" if any("No ticket" in w for w in t["why"]) else "Not read"),
+                t["verdict"], "; ".join(t["why"]),
+                " / ".join(x for x in (t["wrong"], (t.get("game") or {}).get("title", "").replace("Ticket ", "")) if x)))
+        rows = self.list.get_children()
+        if rows:
+            follow = at == 0 and keep not in rows
+            self.list.selection_set(rows[0] if follow or keep not in rows else keep)
+            self.list.yview_moveto(at)
+        else:
+            self.picked = None
+        self._ticket()
+
+    def _ticket(self):
+        if not self.tickets:
+            return
+        pick = self.list.selection()
+        t = self.tickets.get(pick[0]) if pick else None
+        changed = (t and t["id"]) != self.picked
+        if changed and self.picked:
+            self._note()                                # keep what was typed for the last one
+        self.picked = t and t["id"]
+        for v, b in self.marks.items():
+            on = t is not None and t["wrong"] == v
+            b.config(bg=self.HOT if on else "#343948", fg="white" if on else self.SOFT)
+        if changed or t is None:
+            self.note.delete(0, "end")
+            self.note.insert(0, t["note"] if t else "")
+        pic = Image.new("RGB", (400, 225), "#14161c")
+        try:
+            with Image.open(self.tickets.folder / t["shot"]) as full:
+                pic = full.convert("RGB").resize((400, 225), Image.LANCZOS)
+        except (OSError, TypeError):
+            pass
+        self.pic = ImageTk.PhotoImage(pic, master=self.win)
+        self.shot.config(image=self.pic)
+        if not t:
+            self.about.config(text="Tickets show up here as you check them.")
+            return
+        card = f"{t['card'] or 'none shown'}" + (f", until {t['card_until']}" if t["card_until"] else "")
+        lines = [f"{t['verdict']}" + (f": {'; '.join(t['why'])}" if t["why"] else ""),
+                 f"Read as: {t['kind'] or '?'}, {t['from'] or '?'} to {t['to'] or '?'}, { {'on': 'valid on', 'until': 'valid until'}.get(t.get('dated'), 'dated')} {t['day'] or '?'}",
+                 f"Fourthcard: ticket says {t['discount'] or 'none'}, card {card}",
+                 f"Allowed then: {', '.join(t['allowed']) or '?'}" + (" (First Class area)" if t["first_area"] else "")]
+        if game := t.get("game"):
+            lines.insert(1, f"The game said: {game['title']}. {', '.join(game['why'])}".rstrip(". ") + ".")
+        self.about.config(text="\n".join(lines))
+
+    def _mark(self, wrong):
+        if self.picked:
+            self.tickets.mark(self.picked, wrong)
+            self._fill_tickets()
+
+    def _note(self):
+        t = self.picked and self.tickets.get(self.picked)
+        text = self.note.get().strip()
+        if t and text != t["note"]:
+            self.tickets.mark(self.picked, None if t["wrong"] or not text else "Something else", text)
+
+    def _open(self):
+        f = self.picked and self.tickets.folder / f"{self.picked}.webp"
+        if f and f.exists():
+            os.startfile(f)
+
+    def _watch(self):
+        """Add new tickets while the window is open, but not while a note is being typed."""
+        if not (self.win and self.win.winfo_exists()):
+            return
+        if self.tickets and self.seen != self.tickets.version and self.win.focus_get() is not self.note:
+            self._fill_tickets()
+        self.win.after(1500, self._watch)
+
+    def _journeys(self, f):
+        self._head(f, "Past journeys")
+        box, self.trips = self._table(f, (("When", 130, "w"), ("Train", 200, "w"), ("Stops", 60, "e"),
+                                          ("Average run", 100, "e"), ("Average guarding", 120, "e"),
+                                          ("Valid", 60, "e"), ("Invalid", 60, "e")), 7)
+        box.pack(fill="both", expand=True, padx=14)
+        self.which = self._head(f, "Stops")
+        box, self.stops = self._table(f, (("Arrived", 80, "w"), ("Station", 260, "w"),
+                                          ("Run to here", 110, "e"), ("Guarding", 110, "e")), 7)
+        box.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+        self.trips.bind("<<TreeviewSelect>>", lambda e: self._stops())
+
+    def _timings(self, f):
+        self._head(f, "Runs between stations, longest first")
+        box, self.runs = self._table(f, (("From", 220, "w"), ("To", 220, "w"), ("Usual time", 90, "e"),
+                                         ("Fastest", 80, "e"), ("Slowest", 80, "e"), ("Timed", 60, "e")), 8)
+        box.pack(fill="both", expand=True, padx=14)
+        self._head(f, "Guarding at each station")
+        box, self.guard = self._table(f, (("Station", 300, "w"), ("Usual time", 90, "e"), ("Fastest", 80, "e"),
+                                          ("Slowest", 80, "e"), ("Timed", 60, "e")), 6)
+        box.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+
+    def _settings(self, f):
+        s = self.settings
+
+        def row(text):
+            r = tk.Frame(f, bg=self.CARD)
+            r.pack(fill="x", padx=18, pady=3)
+            tk.Label(r, text=text, bg=self.CARD, fg=self.INK, font=("Segoe UI", 10), anchor="w").pack(side="left")
+            return r
+
+        def switch(key, text):
+            b = tk.Label(row(text), width=6, font=("Segoe UI Semibold", 9), pady=4, cursor="hand2")
+
+            def paint():
+                b.config(text="On" if s[key] else "Off", bg=self.HOT if s[key] else "#343948",
+                         fg="white" if s[key] else self.SOFT)
+            b.bind("<Button-1>", lambda e: (s.set(key, not s[key]), paint()))
+            b.pack(side="right")
+            paint()
+
+        def choice(key, text, options, say=str):
+            r, made = row(text), []
+
+            def paint():
+                for v, b in made:
+                    b.config(bg=self.HOT if s[key] == v else "#343948", fg="white" if s[key] == v else self.SOFT)
+            for v in reversed(options):
+                b = tk.Label(r, text=say(v), font=("Segoe UI Semibold", 9), padx=10, pady=4, cursor="hand2")
+                b.bind("<Button-1>", lambda e, v=v: (s.set(key, v), paint()))
+                b.pack(side="right", padx=(4, 0))
+                made.append((v, b))
+            paint()
+
+        self._head(f, "Sounds")
+        switch("sound_valid", "Beep when a ticket is valid")
+        switch("sound_invalid", "Beep when a ticket is invalid")
+        self._head(f, "Showing what's wrong")
+        switch("boxes", "Boxes around what's wrong")
+        switch("arrow", "Arrow from the cursor to the box")
+        switch("pulse", "Pulse when a box appears")
+        choice("colour", "Box and arrow colour", list(s.COLOURS))
+        switch("keys", "Keys: E to accept, reject or kick, Q to cancel")
+        switch("hint", "Remind me of the keys if I'm on a ticket for a while")
+        self._head(f, "Panel and journey")
+        choice("place", "Panel position", s.PLACES)
+        switch("advice", "Say when to check tickets")
+        switch("guard", "Stop me checking tickets while guarding")
+        switch("sound_alarm", "Alarm sound if I try")
+        choice("back", "Be back at the doors this long before arriving", s.BACK, lambda v: f"{v}s")
+        b = tk.Label(row("Changed to a different service?"), text="New train", font=("Segoe UI Semibold", 9),
+                     bg="#343948", fg=self.INK, padx=12, pady=4, cursor="hand2")
+        b.bind("<Button-1>", lambda e: (self.new_train(), b.config(text="Done"), b.after(1200, lambda: b.config(text="New train"))))
+        b.pack(side="right")
+        if not self.updates:
+            return
+        self._head(f, "Updates")
+        switch("updates", "Update by itself, when it starts or once Roblox is closed")
+        r = row("")
+        say, go = r.winfo_children()[0], tk.Label(r, font=("Segoe UI Semibold", 9), padx=12, pady=4, cursor="hand2")
+        go.pack(side="right")
+        go.bind("<Button-1>", lambda e: self.updates.restart() if self.updates.ready else self.updates.asked.set())
+
+        def paint():
+            up = self.updates
+            say.config(text=f"Version {up.version or '...'}" + (f". {up.said}" if up.said else ""), fg=self.SOFT)
+            go.config(text="Update now" if up.ready else "Check now", bg=self.HOT if up.ready else "#343948", fg="white" if up.ready else self.INK)
+            say.after(500, paint)
+        paint()
+
+    def refresh(self):
+        if not (self.win and self.win.winfo_exists()):
+            return
+        self._fill_tickets()
+        mean = lambda v: clock(sum(v) / len(v)) if v else ""
+        with self.journeys.lock:
+            every = [(i, dict(j, stops=[dict(x) for x in j["stops"]])) for i, j in enumerate(self.journeys.all)][::-1]
+        keep = self.trips.selection()
+        self.shown = {str(i): j for i, j in every}
+        self.trips.delete(*self.trips.get_children())
+        for i, j in every:
+            when = f"{j['started'][8:10]}/{j['started'][5:7]} at {j['started'][11:16]}"
+            self.trips.insert("", "end", iid=str(i), values=(
+                when, j["train"] or "Unknown", len(j["stops"]), mean([x["run"] for x in j["stops"] if x["run"]]),
+                mean([x["guarding"] for x in j["stops"] if x["guarding"]]), j["valid"], j["invalid"]))
+        pick = keep[0] if keep and keep[0] in self.shown else (str(every[0][0]) if every else None)
+        if pick:
+            self.trips.selection_set(pick)
+        self._stops()
+
+        mid = lambda v: sorted(v)[len(v) // 2]
+        self.runs.delete(*self.runs.get_children())
+        for key, v in sorted(dict(self.times.data["runs"]).items(), key=lambda kv: -mid(kv[1])):
+            self.runs.insert("", "end", values=(*key.split(" > "), clock(mid(v)), clock(min(v)), clock(max(v)), len(v)))
+        self.guard.delete(*self.guard.get_children())
+        for key, v in sorted(dict(self.times.data["guarding"]).items(), key=lambda kv: -mid(kv[1])):
+            self.guard.insert("", "end", values=(key, clock(mid(v)), clock(min(v)), clock(max(v)), len(v)))
+
+    def _stops(self):
+        self.stops.delete(*self.stops.get_children())
+        pick = self.trips.selection()
+        j = self.shown.get(pick[0]) if pick else None
+        self.which.config(text=f"Stops on {j['train'] or 'this journey'}" if j else "No journeys yet. They appear here once you've worked a station.")
+        for x in j["stops"] if j else ():
+            self.stops.insert("", "end", values=(x["at"], x["name"], clock(x["run"]), clock(x["guarding"])))
