@@ -56,6 +56,8 @@ jobs:
           - {os: macos-15-intel, chip: intel}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -76,10 +78,13 @@ jobs:
           "dist/Ticket checker.app/Contents/MacOS/ticket-checker" --selftest
           codesign --verify --deep "dist/Ticket checker.app"
           ditto -c -k --keepParent "dist/Ticket checker.app" br-ticket-checker-mac-${{ matrix.chip }}.zip
-      - uses: actions/upload-artifact@v7
-        with:
-          name: mac-${{ matrix.chip }}
-          path: br-ticket-checker-mac-${{ matrix.chip }}.zip
+      # added once the exe is out, each on its own, so a busy or broken Mac never holds up anything else
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 40); do gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 && break; sleep 15; done
+          gh release upload "$GITHUB_REF_NAME" br-ticket-checker-mac-${{ matrix.chip }}.zip --repo "$GITHUB_REPOSITORY"
 
   publish:
     needs: exe
@@ -98,21 +103,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "Ticket checker ${GITHUB_REF_NAME#v}" --generate-notes --notes "$(cat release-notes.md)"
-
-  # added to the release afterwards, so a busy or broken Mac never holds up the exe
-  publish-mac:
-    needs: [publish, mac]
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: mac-*
-          path: files
-          merge-multiple: true
-      - name: Add the Mac apps
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY"
