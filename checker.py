@@ -63,6 +63,17 @@ def same(a, b, need=85):
 
 
 # ---------- ticket ----------
+def proper_kind(kind):
+    """Finish off a "Return" or "Single" that was cut short or misread, as in "Anytime Day Retur"."""
+    words = kind.split()
+    for i, w in enumerate(words[1:], 1):
+        for full in ("Return", "Single"):
+            if len(norm(w)) > 1 and norm(w) != full.lower() and (
+                    full.lower().startswith(norm(w)) or fuzz.ratio(norm(w), full.lower()) >= 72):
+                words[i] = full
+    return " ".join(words)
+
+
 @dataclass
 class Ticket:
     kind: str = ""
@@ -81,6 +92,9 @@ class Ticket:
     discount: str = ""                  # Fourthcard named on the ticket
     card: str = ""                      # Fourthcard actually shown
     card_until: date | None = None
+
+    def __post_init__(self):
+        self.kind = proper_kind(self.kind)
 
     @property
     def is_return(self):

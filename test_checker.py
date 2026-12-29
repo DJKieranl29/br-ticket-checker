@@ -50,6 +50,9 @@ cases = [
     ("covered title, wrong", T(discount="Young Adult", card="Netwo...", card_until=date(2027, 5, 24)), R(), c.INVALID),
     ("title hidden", T(discount="Network", card=c.HIDDEN, card_until=date(2027, 5, 24)), R(), c.CHECK),
     ("wrong fourthcard", T(discount="Young Adult", card="Senior", card_until=date(2027, 5, 24)), R(), c.INVALID),
+    ("return cut short", T(kind="Anytime Day Retur", day=date(2027, 1, 5), dated="until"), R(), c.VALID),
+    ("single cut short", T(kind="Anytime Day Sing"), R(), c.VALID),
+    ("cut short but still not valid", T(kind="Off-Peak Retu"), R(allowed=["Anytime"]), c.INVALID),
     ("no rules", T(), c.Rules(), c.CHECK), ("backwards", T(origin="Wallsend", dest="Worham"), R(), c.CHECK),
 ]
 bad = 0
@@ -80,6 +83,12 @@ for name, good in (("code needs two tickets", not once), ("codes learned", len(c
                    ("clear name beats code", clash.dest == "Avonhill Silverton")):
     bad += not good
     print("ok  " if good else "FAIL", name, "" if good else (once, codes.known, jam, part))
+for name, want in (("Anytime Day Retur", "Anytime Day Return"), ("Super Off-Peak Re", "Super Off-Peak Return"), ("Off-Peak Retum 1st", "Off-Peak Return 1st"),
+                   ("Advance Slngle", "Advance Single"), *((k, k) for k in ("", "Anytime Day", "Off-Peak", "Super Off-Peak Return 1st",
+                   "Off-peak Return", "Advance Single", "Anytime Day Single 1st", "Super Off-Peak Single"))):
+    good = c.proper_kind(name) == want
+    bad += not good
+    print("ok  " if good else "FAIL", f"type {name!r}", "" if good else c.proper_kind(name))
 for p in sys.argv[1:]:
     im = Image.open(p).convert("RGB")
     s = c.Schedule(); s.update(im); r = c.read_rules(im)
