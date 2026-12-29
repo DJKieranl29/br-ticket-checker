@@ -92,6 +92,7 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 - **Journeys:** your past journeys: where each train ran from and to, its stops, the tickets you checked and the points you earned. Points are read from the counter at the top right of the game, so keep it uncovered.
 - **Timings:** how long each run and stop takes.
 - **Timetable:** what it reads from the timetable, and how to [put it right](#if-it-cant-read-the-timetable).
+- **Credits:** who made it.
 - **Settings:**
 
 | Setting | What it does |

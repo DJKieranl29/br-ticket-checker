@@ -18,7 +18,7 @@ def selftest():
     from paths import ASSETS
     tkinter.Tcl()
     panel.render("INVALID", "INVALID", ["Date: test"], None, 1.0)
-    if not all((ASSETS / f).exists() for f in ("valid.wav", "invalid.wav", "alarm.wav")) or not overlay.main:
+    if not all((ASSETS / f).exists() for f in ("valid.wav", "invalid.wav", "alarm.wav", "logo.png")) or not overlay.main:
         return 1
     if not system.can_read():
         return 3

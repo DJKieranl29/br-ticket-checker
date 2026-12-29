@@ -10,6 +10,8 @@ import debug
 import icons
 import system
 import update
+from paths import ASSETS
+from version import VERSION
 
 CLEAR = (1, 2, 3)
 BG, EDGE, INK, SOFT, FAINT = (22, 24, 31), (58, 62, 76), (244, 246, 250), (176, 182, 196), (122, 128, 144)
@@ -164,7 +166,7 @@ class Window:
         glyph(d, (32, 32), "\ue7c0", 36, "white", self.HOT)
         self.badge = ImageTk.PhotoImage(badge, master=w)
         w.iconphoto(False, self.badge)
-        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Timetable", "Settings")}
+        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Timetable", "Settings", "Credits")}
         for n, f in self.tabs.items():
             book.add(f, text=n)
         self.book = book
@@ -173,6 +175,7 @@ class Window:
         self._timings(self.tabs["Timings"])
         self._timetable(self.tabs["Timetable"])
         self._settings(self.tabs["Settings"])
+        self._credits(self.tabs["Credits"])
         book.bind("<<NotebookTabChanged>>", lambda e: self.refresh())
         self.refresh()
         w.deiconify()
@@ -428,6 +431,17 @@ class Window:
         self.settings.set("names", names)
         c.Schedule.fix = names
         self.table.reset.set()                          # read it again with the right names
+
+    def _credits(self, f):
+        mid = tk.Frame(f, bg=self.CARD)
+        mid.place(relx=.5, rely=.46, anchor="center")
+        logo = Image.open(ASSETS / "logo.png").convert("RGBA")
+        logo.thumbnail((220, 220), Image.LANCZOS)
+        self.logo = ImageTk.PhotoImage(logo, master=self.win)
+        tk.Label(mid, image=self.logo, bg=self.CARD, bd=0).pack(pady=(0, 18))
+        tk.Label(mid, text="Made by Kieranl29 Productions", bg=self.CARD, fg=self.INK, font=system.ui("semi", 18)).pack()
+        tk.Label(mid, text=f"Ticket checker {VERSION}", bg=self.CARD, fg=self.SOFT, font=system.ui("text", 10)).pack(pady=(4, 16))
+        self._button(mid, "kl29.co.uk", lambda: webbrowser.open("https://kl29.co.uk"), True).pack()
 
     def _settings(self, f):
         s = self.settings
