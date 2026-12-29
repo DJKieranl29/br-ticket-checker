@@ -154,6 +154,9 @@ class Grabber:
 
 
 # ---------- reading text ----------
+LEVEL = Vision.VNRequestTextRecognitionLevelAccurate
+
+
 def can_read():
     return True
 
@@ -167,7 +170,7 @@ def read_lines(g):
                                CG.CGDataProviderCreateWithCFData(NSData.dataWithBytes_length_(raw, len(raw))),
                                None, False, CG.kCGRenderingIntentDefault)
         ask_ = Vision.VNRecognizeTextRequest.alloc().init()
-        ask_.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
+        ask_.setRecognitionLevel_(LEVEL)
         ask_.setUsesLanguageCorrection_(False)              # station names aren't in its dictionary
         ask_.setRecognitionLanguages_(["en-US"])
         done, why = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(pic, None).performRequests_error_([ask_], None)

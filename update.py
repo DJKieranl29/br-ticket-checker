@@ -27,7 +27,8 @@ MAC = sys.platform == "darwin"
 FILE = "br-ticket-checker.exe" if not MAC else f"br-ticket-checker-mac-{'apple' if platform.machine() == 'arm64' else 'intel'}.zip"
 HIDE = 0 if MAC else 0x08000000                     # no black window flashing up on Windows
 NEEDS = "requirements.txt"
-QUIET = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "PYTHONUTF8": "1"}
+QUIET = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "PYTHONUTF8": "1",
+         "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def write_log(folder, text):

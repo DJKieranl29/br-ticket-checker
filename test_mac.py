@@ -19,7 +19,7 @@ def game(folder):
     root = tk.Tk()
     root.title("Pretend game")
     W = root.winfo_screenwidth()
-    H = min(W * 9 // 16, root.winfo_screenheight() - 60)
+    H = min(W * 9 // 16, root.winfo_screenheight() - 65)
     W = H * 16 // 9
     root.geometry(f"{W}x{H}+0+25")
     face = tk.Label(root, bd=0, highlightthickness=0)
@@ -107,6 +107,17 @@ def drive():
         pic.save(shots / "grab.png")
         mac._windows()
         table = tables[0]
+        if H < 900:                                         # a small display: too small for the pretend game's writing
+            time.sleep(3)
+            shoot("1-ready")
+            overlay_root[0].after(0, windows[0].show)
+            ok("the window opens", wait(lambda: windows[0].win and windows[0].win.winfo_viewable()))
+            time.sleep(1.5)
+            shoot("5-window")
+            ok("no errors", "Traceback" not in (tmp / "log.txt").read_text(), (tmp / "log.txt").read_text()[-3000:])
+            print("failed:", bad, "(small display, so only the windows were tested)", flush=True)
+            child.kill()
+            os._exit(1 if bad else 0)
         ok("reads the timetable", wait(lambda: table.now.complete), table.now.ordered())
         time.sleep(1)
         shoot("1-ready")

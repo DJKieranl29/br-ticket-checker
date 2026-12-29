@@ -104,6 +104,7 @@ def release(tag, body, digest=None):
 
 exe = got / U.FILE
 exe.write_bytes(b"one")
+U.Release.auto = True                               # a Mac only tells you, but the rest still has to work
 rel = lambda works=True, v="1.0.0", where="latest.json": U.Release(exe, v, got, at + where, lambda f: works)
 release("v1.0.0", b"one")
 ok("exe: same version, nothing to do", rel().look() == ("", "Up to date") and not rel().apply())
