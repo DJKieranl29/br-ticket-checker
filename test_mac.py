@@ -154,12 +154,23 @@ def drive():
         got = press.press(mac.Grabber(), keys.Q)
         hit = wait(lambda: (tmp / "click").exists(), 3) and json.loads((tmp / "click").read_text())
         ok("Q clicks Cancel", got and hit and 834 < hit[0] < 930 and 1039 < hit[1] < 1073, got, hit)
-        (tmp / "click").unlink(missing_ok=True)
-        x0, y0, x1, y1 = table.marks[0]
-        m = mac.Mouse()
-        m.move((x0 + x1) / 2, (y0 + y1) / 2)
-        m.button(True); time.sleep(.05); m.button(False)
-        ok("clicks go through the boxes", wait(lambda: (tmp / "click").exists(), 3))
+        m, through = mac.Mouse(), []
+        time.sleep(.6)                                      # Q puts the mouse back where it was
+        for i in range(6):
+            (tmp / "click").unlink(missing_ok=True)
+            x0, y0, x1, y1 = table.marks[0]
+            x, y = x0 + (x1 - x0) * (i + 1) / 7, (y0 + y1) / 2
+            m.move(x, y)
+            time.sleep(.15)
+            m.button(True); time.sleep(.05); m.button(False)
+            hit = wait(lambda: (tmp / "click").exists(), 1.5) and json.loads((tmp / "click").read_text())
+            at = ((x - box[0]) * 1920 / (box[2] - box[0]), (y - box[1]) * 1080 / (box[3] - box[1]))
+            through.append(bool(hit) and abs(hit[0] - at[0]) + abs(hit[1] - at[1]) < 12)
+            if not through[-1]:
+                print("    scan missed", at, hit, m.pos(), [w for w in mac._windows() if w[4][0] <= x / mac.scale() <= w[4][0] + w[4][2]
+                                                  and w[4][1] <= y / mac.scale() <= w[4][1] + w[4][3]][:6])
+            time.sleep(.6)                                  # or it counts as a double click
+        ok("clicks go through the boxes", all(through), through)
         mac.CG.CGEventPost(CG.kCGHIDEventTap, CG.CGEventCreateKeyboardEvent(None, mac.E, True))
         down = wait(lambda: mac.held(mac.E), 2)
         mac.CG.CGEventPost(CG.kCGHIDEventTap, CG.CGEventCreateKeyboardEvent(None, mac.E, False))

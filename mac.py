@@ -242,7 +242,6 @@ def float_window(w, through=False, clear=None, alpha=1.0, hidden=False):
         w.attributes("-transparent", True)
     n = _native(w)
     if n is not None:
-        n.setIgnoresMouseEvents_(through)
         n.setHasShadow_(False)
         n.setHidesOnDeactivate_(False)
         # on every desktop, over full screen apps, and left alone by Mission Control
@@ -250,14 +249,18 @@ def float_window(w, through=False, clear=None, alpha=1.0, hidden=False):
         if hidden:
             n.setSharingType_(0)
         n.setLevel_(1000)                                   # above full screen games
-    return w, n
+    place((w, n, through), -9000, -9000, 10, 10)
+    return w, n, through
 
 
 def place(h, x, y, w, ht):
-    win, n = h
+    win, n, through = h
     win.geometry(f"{int(w)}x{int(ht)}+{int(x)}+{int(y)}")
-    if n is not None and n.level() != 1000:
-        n.setLevel_(1000)
+    if n is not None:                                       # Tk can put these back when it moves a window
+        if n.level() != 1000:
+            n.setLevel_(1000)
+        if n.ignoresMouseEvents() != through:
+            n.setIgnoresMouseEvents_(through)
 
 
 def show(face, h, pic, clear):
