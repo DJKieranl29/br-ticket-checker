@@ -2,10 +2,14 @@ numpy==2.6.0
 pillow==13.0.0
 RapidFuzz==4.0.1
 typing_extensions==4.16.0
-winrt-runtime==4.2.1
-winrt-Windows.Foundation==4!10.0.28000.3231
-winrt-Windows.Foundation.Collections==4!10.0.28000.3231
-winrt-Windows.Globalization==4!10.0.28000.3231
-winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
-winrt-Windows.Media.Ocr==4!10.0.28000.3231
-winrt-Windows.Storage.Streams==4!10.0.28000.3231
+winrt-runtime==4.2.1 ; sys_platform == "win32"
+winrt-Windows.Foundation==4!10.0.28000.3231 ; sys_platform == "win32"
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231 ; sys_platform == "win32"
+winrt-Windows.Globalization==4!10.0.28000.3231 ; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231 ; sys_platform == "win32"
+winrt-Windows.Media.Ocr==4!10.0.28000.3231 ; sys_platform == "win32"
+winrt-Windows.Storage.Streams==4!10.0.28000.3231 ; sys_platform == "win32"
+pyobjc-framework-ApplicationServices==13.1 ; sys_platform == "darwin"
+pyobjc-framework-Cocoa==13.1 ; sys_platform == "darwin"
+pyobjc-framework-Quartz==13.1 ; sys_platform == "darwin"
+pyobjc-framework-Vision==13.1 ; sys_platform == "darwin"

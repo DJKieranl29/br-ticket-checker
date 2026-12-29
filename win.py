@@ -155,6 +155,11 @@ def hush():
 
 
 # ---------- our windows ----------
+def clear(colour):
+    """The background Tk should use for see-through."""
+    return colour
+
+
 def float_window(w, through=False, clear=None, alpha=1.0, hidden=False):
     """Make a Tk window float over the game without taking focus. Returns what place() needs.
     through: clicks go to the game. clear: the colour to see through. hidden: left out of screen grabs."""

@@ -1,10 +1,13 @@
 """How the overlay looks: the small panel over the game, and the window behind its cog."""
 import tkinter as tk
+import webbrowser
 from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
+import icons
 import system
+import update
 
 CLEAR = (1, 2, 3)
 BG, EDGE, INK, SOFT, FAINT = (22, 24, 31), (58, 62, 76), (244, 246, 250), (176, 182, 196), (122, 128, 144)
@@ -21,6 +24,13 @@ def font(face, size):
         path, index = system.FACES[face]
         _fonts[key] = ImageFont.truetype(path, int(size), index=index)
     return _fonts[key]
+
+
+def glyph(d, at, sign, size, ink, back):
+    if "icon" in system.FACES:
+        d.text(at, sign, font=font("icon", size), fill=ink, anchor="mm")
+    else:
+        icons.draw(d, at, sign, size, ink, back)
 
 
 def wrap(text, f, width):
@@ -51,7 +61,7 @@ def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None):
     d.rounded_rectangle((0, 0, W - 1, H - 1), 14 * z, fill=BG, outline=accent if verdict else EDGE, width=max(2, int(1.5 * z)))
     mid = (H - (8 * z if part is not None else 0)) / 2
     d.ellipse((16 * z, mid - 20 * z, 56 * z, mid + 20 * z), fill=accent)
-    d.text((36 * z, mid), icon, font=font("icon", 19 * z), fill=INK, anchor="mm")
+    glyph(d, (36 * z, mid), icon, 19 * z, INK, accent)
     y = mid - (hh * len(heads) + bh * len(body)) / 2
     for line in heads:
         d.text((72 * z, y + hh / 2), line, font=big, fill=INK, anchor="lm")
@@ -67,11 +77,11 @@ def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None):
     hot = {}
     if buttons and not verdict:
         for name, sign, x in (("settings", "\ue713", WIDTH - 46), ("close", "\ue711", WIDTH - 21)):
-            d.text((x * z, 19 * z), sign, font=font("icon", 12 * z), fill=FAINT, anchor="mm")
+            glyph(d, (x * z, 19 * z), sign, 12 * z, FAINT, BG)
             hot[name] = tuple(int(v * k) for v in (x - 12, 6, x + 12, 32))
     if verdict and kind != "STOP" and flag is not None:     # mark this one as wrong
         ink = (255, 196, 64) if flag else FAINT
-        d.text(((WIDTH - 24) * z, 22 * z), "\ue7c1", font=font("icon", 15 * z), fill=ink, anchor="mm")
+        glyph(d, ((WIDTH - 24) * z, 22 * z), "\ue7c1", 15 * z, ink, BG)
         d.text(((WIDTH - 38) * z, 22 * z), "Marked wrong" if flag else "Wrong?", font=font("text", 11.5 * z), fill=ink, anchor="rm")
         hot["flag"] = tuple(int(v * k) for v in (WIDTH - (130 if flag else 92), 6, WIDTH - 6, 40))
     small_img = img.resize((W // 2, H // 2), Image.LANCZOS)
@@ -142,7 +152,7 @@ class Window:
         badge = Image.new("RGBA", (64, 64))
         d = ImageDraw.Draw(badge)
         d.ellipse((0, 0, 63, 63), fill=self.HOT)
-        d.text((32, 32), "\ue7c0", font=font("icon", 36), fill="white", anchor="mm")
+        glyph(d, (32, 32), "\ue7c0", 36, "white", self.HOT)
         self.badge = ImageTk.PhotoImage(badge, master=w)
         w.iconphoto(False, self.badge)
         self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Settings")}
@@ -387,16 +397,18 @@ class Window:
         if not self.updates:
             return
         self._head(f, "Updates")
-        switch("updates", "Update by itself, when it starts or once Roblox is closed")
+        auto = self.updates.updater.auto
+        switch("updates", "Update by itself, when it starts or once Roblox is closed" if auto else "Look for updates")
         r = row("")
         say, go = r.winfo_children()[0], tk.Label(r, font=system.ui("semi", 9), padx=12, pady=4, cursor="hand2")
         go.pack(side="right")
-        go.bind("<Button-1>", lambda e: self.updates.restart() if self.updates.ready else self.updates.asked.set())
+        go.bind("<Button-1>", lambda e: self.updates.asked.set() if not self.updates.ready
+                else self.updates.restart() if auto else webbrowser.open(update.PAGE))
 
         def paint():
             up = self.updates
             say.config(text=f"Version {up.version or '...'}" + (f". {up.said}" if up.said else ""), fg=self.SOFT)
-            go.config(text="Update now" if up.ready else "Check now", bg=self.HOT if up.ready else "#343948", fg="white" if up.ready else self.INK)
+            go.config(text=("Update now" if auto else "Download") if up.ready else "Check now", bg=self.HOT if up.ready else "#343948", fg="white" if up.ready else self.INK)
             say.after(500, paint)
         paint()
 

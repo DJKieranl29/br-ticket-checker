@@ -166,7 +166,7 @@ def worker(q, table, stop):
             if not box:
                 table.marks, table.alarm = [], None
                 stuck = system.problem()
-                q.put(("CHECK", "Needs your OK", [("", stuck)], None) if stuck else ("IDLE", "Waiting for Roblox", [], None))
+                q.put(("SOON", "Needs your permission", [("", stuck)], None) if stuck else ("IDLE", "Waiting for Roblox", [], None))
                 time.sleep(.3)                      # alt-tabbed: the same ticket may still be open
                 continue
             x0, y0, x1, y1 = c.prompt_box(box[2] - box[0], box[3] - box[1])
@@ -351,7 +351,7 @@ def aim(marks, cur):
 
 class Highlights:
     """Boxes, and a line to them, on top of the game. Clicks pass straight through."""
-    CLEAR, EDGE = "#010203", 8
+    CLEAR, EDGE = system.clear("#010203"), 8
     PULSE, FROM = 1.8, 34                           # three quick shrinking pulses, from this far out
 
     def __init__(self, root, count=6):
@@ -475,7 +475,7 @@ def main():
     root.title("Ticket checker panel")
     root.overrideredirect(True)
     root.geometry("10x10+-9000+-9000")
-    clear = "#%02x%02x%02x" % panel.CLEAR
+    clear = system.clear("#%02x%02x%02x" % panel.CLEAR)
     root.configure(bg=clear)
     face = tk.Label(root, bg=clear, bd=0, highlightthickness=0)
     face.pack()
