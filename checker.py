@@ -31,6 +31,7 @@ def warm_up():
 # ---------- text reading ----------
 def ocr(img, scale=3, invert=False, gap=999):
     """Return [(x, y_centre, text, (l, t, r, b))] in the image's own pixels."""
+    scale = min(scale, system.FINEST)
     g = ImageOps.grayscale(img)
     if invert:
         g = ImageOps.invert(g)

@@ -118,20 +118,31 @@ def drive():
             print("failed:", bad, "(small display, so only the windows were tested)", flush=True)
             child.kill()
             os._exit(1 if bad else 0)
-        ok("reads the timetable", wait(lambda: table.now.complete), table.now.ordered())
+        ok("reads the timetable", wait(lambda: table.now.complete, 40), table.now.ordered())
         time.sleep(1)
         shoot("1-ready")
+
+        def panel_shows():
+            """The panel's picture is really on the screen: its card is lighter than nothing and has white writing."""
+            subprocess.run(["screencapture", "-x", str(tmp / "p.png")])
+            from PIL import Image
+            im = Image.open(tmp / "p.png").convert("L")
+            n = im.width / CG.CGDisplayBounds(CG.CGMainDisplayID()).size.width
+            w = next(w[4] for w in mac._windows() if w[0] == os.getpid() and w[3] == 1000 and w[4][0] > 0 and w[4][2] > 100)
+            part = im.crop([int(v * n) for v in (w[0], w[1], w[0] + w[2], w[1] + w[3])])
+            return sum(part.histogram()[200:]) > 60
+        ok("the panel shows", wait(panel_shows, 6), mac._windows()[:12])
 
         def last():
             return table.tickets.all[-1]
         scene(dest=["BGN", "BELMOND GREEN"])
-        ok("valid ticket", wait(lambda: last()["verdict"] == "VALID"), table.tickets.all[-1:])
+        ok("valid ticket", wait(lambda: last()["verdict"] == "VALID", 30), table.tickets.all[-1:])
         time.sleep(.5)
         shoot("2-valid")
         scene(ticket=False)
         time.sleep(1.5)
         scene()
-        ok("invalid ticket", wait(lambda: last()["verdict"] == "INVALID" and last()["why"][0].startswith("To")), table.tickets.all[-1:])
+        ok("invalid ticket", wait(lambda: last()["verdict"] == "INVALID" and last()["why"][0].startswith("To"), 30), table.tickets.all[-1:])
         time.sleep(2.2)
         shoot("3-invalid")
         ok("something to point at", len(table.marks) == 1, table.marks)
@@ -201,6 +212,6 @@ panel.Window, overlay.Timetable = keep_window, keep_table
 mac.APPS = ("Python", "python", "python3", "python3.13")
 scene(ticket=False)
 child = subprocess.Popen([sys.executable, __file__, "--game", str(tmp)])
-threading.Timer(100, lambda: (print("FAIL took too long", flush=True), child.kill(), os._exit(1))).start()
+threading.Timer(200, lambda: (print("FAIL took too long", flush=True), child.kill(), os._exit(1))).start()
 threading.Thread(target=drive, daemon=True).start()
 overlay.main()

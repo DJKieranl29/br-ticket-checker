@@ -7,7 +7,7 @@ import time
 import winsound
 from ctypes import wintypes
 
-from PIL import Image
+from PIL import Image, ImageTk
 from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
 from winrt.windows.media.ocr import OcrEngine
 from winrt.windows.storage.streams import DataWriter
@@ -124,6 +124,9 @@ class Grabber:
 _local = threading.local()          # the Windows reader does one job at a time, so one per thread
 
 
+FINEST = 9                          # the most a picture is enlarged before reading
+
+
 def can_read():
     return OcrEngine.try_create_from_user_profile_languages() is not None
 
@@ -181,9 +184,10 @@ def place(h, x, y, w, ht):
     u.SetWindowPos(h, -1, x, y, w, ht, 0x0010 | 0x0200)     # topmost, without taking focus
 
 
-def see_through(pic, clear):
-    """The panel's picture as Tk should be given it."""
-    return pic
+def show(face, h, pic, clear):
+    """Put the panel's picture in its window."""
+    face.pic = ImageTk.PhotoImage(pic)                  # keep it, or Tk shows nothing
+    face.config(image=face.pic)
 
 
 def dark_bar(w):

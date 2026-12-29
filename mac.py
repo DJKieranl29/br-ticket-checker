@@ -4,6 +4,7 @@ The rest of the program works in screen pixels, scaled so that the game is at mo
 the size everything was tuned at. macOS and Tk work in points. _game["scale"] is how many pixels to a point.
 """
 import fcntl
+import io
 import itertools
 import os
 import re
@@ -12,10 +13,11 @@ import threading
 import time
 
 import ApplicationServices as AS
+import numpy as np
 import objc
 import Quartz as CG
 import Vision
-from AppKit import NSApp, NSAppearance, NSRunningApplication, NSSound
+from AppKit import NSApp, NSAppearance, NSImage, NSImageView, NSRunningApplication, NSSound
 from Foundation import NSData
 from PIL import Image
 
@@ -155,6 +157,7 @@ class Grabber:
 
 # ---------- reading text ----------
 LEVEL = Vision.VNRequestTextRecognitionLevelAccurate
+FINEST = 2                                          # enlarging more only makes it slower
 
 
 def can_read():
@@ -185,7 +188,7 @@ def read_lines(g):
             for m in re.finditer(r"\S+", text):
                 part, _ = best[0].boundingBoxForRange_error_((m.start(), len(m[0])), None)
                 b = (part or seen).boundingBox()            # 0 to 1, from the bottom left
-                words.append((m[0], b.origin.x * W, (1 - b.origin.y - b.size.height) * H,
+                words.append((m[0].replace("Retum", "Return"), b.origin.x * W, (1 - b.origin.y - b.size.height) * H,
                               (b.origin.x + b.size.width) * W, (1 - b.origin.y) * H))
             if words:
                 out.append(words)
@@ -257,11 +260,24 @@ def place(h, x, y, w, ht):
         n.setLevel_(1000)
 
 
-def see_through(pic, clear):
-    """The panel's picture as Tk should be given it: the clear colour becomes real transparency."""
-    pic = pic.convert("RGBA")
-    pic.putdata([(0, 0, 0, 0) if p[:3] == clear else p for p in pic.getdata()])
-    return pic
+def show(face, h, pic, clear):
+    """Put the panel's picture in its window, with the clear colour made see-through.
+    Tk won't draw pictures in a see-through window here, so macOS does it. Clicks still reach Tk."""
+    n = h[1]
+    if n is None:
+        return
+    a = np.array(pic.convert("RGBA"))
+    a[(a[..., :3] == clear).all(-1)] = 0
+    out = io.BytesIO()
+    Image.fromarray(a).save(out, "PNG", compress_level=1)
+    with objc.autorelease_pool():
+        image = NSImage.alloc().initWithData_(NSData.dataWithBytes_length_(out.getvalue(), len(out.getvalue())))
+        if not hasattr(face, "view"):
+            face.view = NSImageView.alloc().initWithFrame_(n.contentView().bounds())
+            face.view.setImageScaling_(1)                   # fit the window, so it's sharp on a Retina screen
+            face.view.setAutoresizingMask_(2 | 16)
+            n.contentView().addSubview_(face.view)
+        face.view.setImage_(image)
 
 
 def dark_bar(w):

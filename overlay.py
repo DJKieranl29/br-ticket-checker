@@ -478,7 +478,7 @@ def main():
     clear = system.clear("#%02x%02x%02x" % panel.CLEAR)
     root.configure(bg=clear)
     face = tk.Label(root, bg=clear, bd=0, highlightthickness=0)
-    face.pack()
+    face.pack(fill="both", expand=True)
 
     q, stop, reset = queue.Queue(), threading.Event(), threading.Event()
     table = Timetable(stop, reset)
@@ -515,22 +515,24 @@ def main():
     window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates)
     state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None}
 
+    def under(e):
+        """What the mouse is over on the panel."""
+        x, y = e.x * system.scale(), e.y * system.scale()
+        return next((name for name, (l, t, r, b) in state["hot"].items() if l <= x <= r and t <= y <= b), None)
+
     def click(e):
-        for name, (l, t, r, b) in state["hot"].items():
-            if l <= e.x <= r and t <= e.y <= b:
-                if name == "flag":
-                    t = table.ticket and table.tickets.get(table.ticket)
-                    if t:
-                        table.tickets.mark(t["id"], "" if t["wrong"] else "Something else")
-                    system.back_to_game()
-                elif name == "settings":
-                    window.show()
-                else:
-                    root.destroy()
-                return
+        name = under(e)
+        if name == "flag":
+            t = table.ticket and table.tickets.get(table.ticket)
+            if t:
+                table.tickets.mark(t["id"], "" if t["wrong"] else "Something else")
+            system.back_to_game()
+        elif name == "settings":
+            window.show()
+        elif name:
+            root.destroy()
     face.bind("<Button-1>", click)
-    face.bind("<Motion>", lambda e: face.config(cursor="hand2" if any(
-        l <= e.x <= r and t <= e.y <= b for l, t, r, b in state["hot"].values()) else "arrow"))
+    face.bind("<Motion>", lambda e: face.config(cursor="hand2" if under(e) else "arrow"))
 
     def units(box):
         """From screen pixels to what Tk draws in: half as many on a Mac's Retina screen."""
@@ -554,15 +556,15 @@ def main():
             flag, (kind, title, why, box), part, place = item
             state["box"] = units(box) if box else state["box"]
             x0, y0, x1, y1 = state["box"]
-            k = (y1 - y0) / 1080 if y1 > y0 else 1
-            pic, state["hot"] = panel.render(kind, title, [f"{a}: {b}" if a else b for a, b in why], part, k, flag=flag)
-            state["pic"] = ImageTk.PhotoImage(system.see_through(pic, panel.CLEAR))  # keep it, or Tk shows nothing
-            face.config(image=state["pic"])
+            k, n = (y1 - y0) / 1080 if y1 > y0 else 1, system.scale()
+            pic, state["hot"] = panel.render(kind, title, [f"{a}: {b}" if a else b for a, b in why], part, k * n, flag=flag)
+            w, h = round(pic.width / n), round(pic.height / n)
             if place == "Top right":                # between the clock and the coins
-                x, y = x1 - int(236 * k) - pic.width, y0 + int(4 * k)
+                x, y = x1 - int(236 * k) - w, y0 + int(4 * k)
             else:                                   # beside the list of valid tickets, never over it
-                x, y = x1 - int(154 * k) - pic.width, y1 - int(8 * k) - pic.height
-            system.place(hwnd, x, y, pic.width, pic.height)
+                x, y = x1 - int(154 * k) - w, y1 - int(8 * k) - h
+            system.place(hwnd, x, y, w, h)
+            system.show(face, hwnd, pic, panel.CLEAR)
         marks.show([units(m) for m in table.marks], state["box"])
         alarm.show(table.alarm and units(table.alarm), state["box"])
         root.after(15, tick)
