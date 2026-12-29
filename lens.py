@@ -2,12 +2,39 @@
 
 The readers all expect the standard layout. When you've drawn a box round something because yours is different,
 this takes the picture from there and resizes it, and turns places found in it back into places on the screen."""
+import threading
+
 from PIL import Image
 
 import checker as c
 
 PARTS = ("ticket", "types", "buttons", "message", "points")
 areas = {}                  # what you've drawn: part -> [x, y, width, height], in window heights from its usual corner
+_trying = threading.local()
+
+
+def now():
+    """What's in use: what you've drawn, or what this thread is trying out."""
+    return getattr(_trying, "areas", areas)
+
+
+def trying(what):
+    """Use these on this thread only, so nothing else reads from the wrong place meanwhile. None to stop."""
+    if what is not None:
+        _trying.areas = what
+    elif hasattr(_trying, "areas"):
+        del _trying.areas
+
+
+def sane(what, W=1920, H=1080):
+    """Without any that can't be right: nothing is under half or over twice its usual size."""
+    out = {}
+    for part, at in what.items():
+        if part in PARTS:
+            u, i = usual(part, W, H), part == "points"
+            if .5 <= at[2 + i] * H / (u[2 + i] - u[i]) <= 2:
+                out[part] = at
+    return out
 
 
 def usual(part, W, H):
@@ -34,7 +61,7 @@ def keep(part, W, H, rect):
 
 def drawn(part, W, H):
     """The box you drew, or None."""
-    at = areas.get(part)
+    at = now().get(part)
     if not at:
         return None
     x, y = _corner(part, W, H)
@@ -71,7 +98,7 @@ def back(part, W, H, rect):
 def see(grab, box, part, rect):
     """A picture of one box of the standard layout, taken from where it really is."""
     x0, y0, x1, y1 = box
-    if part not in areas:
+    if part not in now():
         l, t, r, b = rect
         return grab((x0 + l, y0 + t, x0 + r, y0 + b))
     W, H = x1 - x0, y1 - y0
@@ -114,7 +141,7 @@ def frame(grab, box, *parts, area=None):
 
 def whole(grab, box):
     """Everything needed to read a ticket. One grab when nothing has moved, as each one waits its turn with Windows."""
-    if not any(p in areas for p in ("ticket", "types", "buttons")):
+    if not any(p in now() for p in ("ticket", "types", "buttons")):
         return grab(box)
     W, H = box[2] - box[0], box[3] - box[1]
     img = see(grab, box, "ticket", (0, 0, W, H))

@@ -1,3 +1,5 @@
+**Fixed:** drawing a big box round a ticket in Debug could stop it reading any tickets. If that happened to you, this puts it right by itself.
+
 **New:** if it reads something wrong, you can draw a box round the real thing on your screen: the timetable, ticket, valid types, buttons, message or points. Click the cog, then **Debug**. [How it works](https://github.com/DJKieranl29/br-ticket-checker#if-it-reads-something-wrong).
 
 **Windows:** download `br-ticket-checker.exe` below and double-click it. It needs Windows 10 or 11, set to English. Already have it? It updates itself.

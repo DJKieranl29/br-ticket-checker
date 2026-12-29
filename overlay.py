@@ -495,7 +495,9 @@ def main():
 
     q, stop, reset = queue.Queue(), threading.Event(), threading.Event()
     c.Schedule.fix = settings["names"]
-    lens.areas = settings["areas"]
+    lens.areas = lens.sane(settings["areas"])
+    if lens.areas != settings["areas"]:
+        settings.set("areas", lens.areas)
     table = Timetable(stop, reset)
     table.journeys = Journeys()
     table.tickets = Tickets()

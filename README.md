@@ -144,7 +144,7 @@ You can show it where things are on your screen.
 
 1. Click the cog, then **Debug**, then **Show it over the game**.
 2. Pick what to check: **Timetable**, **Ticket**, **Valid types**, **Buttons**, **Message** or **Points**. It shows where it's looking and what it reads there. Green is good, amber or red isn't. The thing has to be on screen, so open a ticket to check the ticket or the buttons.
-3. If it's wrong, press **Draw it** and drag a box round the real thing, right to its edges. Right-click if you change your mind.
+3. If it's wrong, press **Draw it** and drag a box round the real thing. Right-click if you change your mind. It only keeps your box if it can read what's in it, so you can't make things worse. A ticket or timetable box can be loose, but draw the others right to the edges.
 4. Press **Done**. It remembers, even if you resize the game. **Put back** undoes the one you're on.
 
 For the timetable you can also press **Find it** to have it look for itself, drag the bar to move the box, or drag the purple corner to resize it. The empty part at the top is fine: a longer timetable fills it.

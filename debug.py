@@ -14,7 +14,7 @@ GOOD, SOSO, BAD = "#7fe0a3", "#ffc861", "#ff8a8f"
 CARD, INK, SOFT, HOT, GREY = "#1e212b", "#f4f6fa", "#a9b0c0", "#8a5cff", "#343948"
 #        name on the button, what to draw round
 PARTS = {"timetable": ("Timetable", "the whole timetable, right to its edges"),
-         "ticket": ("Ticket", "the ticket, right to its edges. Not the Fourthcard"),
+         "ticket": ("Ticket", "the whole ticket"),
          "types": ("Valid types", "the whole box of valid ticket types, right to its edges"),
          "buttons": ("Buttons", "Cancel and Accept Ticket together, as one box"),
          "message": ("Message", "the message box at the top, like \"Doors open\""),
@@ -88,38 +88,80 @@ def check(part, grab, box):
     return ((f"Read: {n:,} points.", GOOD) if n is not None else ("Can't read your points here. Press Draw it.", BAD)) + (whole(rect),)
 
 
+KEPT = "Got it. It'll use that from now on.", GOOD
+FINE = "It already reads that properly without your box, so it's gone back to normal.", GOOD
+LOST = "Couldn't read it in that box, so nothing has changed. Is it open, and all inside your box?", BAD
+
+
+def right_size(cards, H):
+    """True if one of these is exactly as big as a ticket should be."""
+    k = H / 1080
+    return any(286 < (r - l) / k < 312 and (355 < (b - t) / k < 395 or 155 < (b - t) / k < 190) for l, t, r, b in cards)
+
+
+def works(part, grab, box, areas):
+    """Whether a part reads properly with these boxes in use."""
+    W, H = box[2] - box[0], box[3] - box[1]
+    lens.trying(areas)
+    try:
+        if part == "ticket":
+            cards = c.find_cards(lens.whole(grab, box))
+            if cards and not right_size(cards, H):
+                return False
+        return check(part, grab, box)[1] == GOOD
+    finally:
+        lens.trying(None)
+
+
+def tickets_in(rect, grab, box, others):
+    """Ticket sizes to try, from the cards found inside a drawn box, however loosely it was drawn."""
+    W, H = box[2] - box[0], box[3] - box[1]
+    seen = []
+    for size in (1, .8, 1.25, .64, 1.55, 1.9):
+        w = 299 * H / 1080 * size
+        lens.trying({**others, "ticket": [-w / 2 / H, 0, w / H, w / H]})
+        try:
+            cards = [lens.back("ticket", W, H, b) for b in c.find_cards(lens.see(grab, box, "ticket", (0, 0, W, H)))]
+        finally:
+            lens.trying(None)
+        for l, t, r, b in cards:
+            x, y = (l + r) / 2, (t + b) / 2
+            if rect[0] < x < rect[2] and rect[1] < y < rect[3] and not any(abs(r - l - v) < 4 for v in seen):
+                seen.append(r - l)
+                yield [round(-(r - l) / 2 / H, 5), 0, round((r - l) / H, 5), round((b - t) / H, 5)]
+
+
 def settle(part, rect, grab, box, settings):
-    """Keep a box you've drawn, tidied up where it can be. rect is inside the window."""
+    """Work out what a drawn box means and keep it, but only if it reads properly. Returns what to say.
+    rect is inside the window."""
     W, H = box[2] - box[0], box[3] - box[1]
     if part == "timetable":
         l, t, r, b = rect
         w = r - l
         x, y, x2, y2 = (max(0, int(l - w * .15)), max(0, int(t - w * .15)), min(W, int(r + w * .15)), min(H, int(b + w * .1)))
         near = c._find(grab((box[0] + x, box[1] + y, box[0] + x2, box[1] + y2)), 2, x, y, H)
-        good = near and near[0] and abs((near[1][1] - near[1][0]) / w - 1) < .15
-        settings.set("table", c.table_place(H, near[1] if good else (l, r, b)))
-        return
-    new = dict(lens.areas)
-    new[part] = lens.keep(part, W, H, rect)
-    if part == "ticket":
-        # nobody draws to the exact pixel: see how wide the ticket comes out, and correct for it
-        was, lens.areas = lens.areas, new
-        try:
-            for _ in range(2):
-                s = lens.fit(part, W, H)[0]
-                img = lens.see(grab, box, part, (0, 0, W, H))
-                def off(b):
-                    b = lens.back(part, W, H, b)
-                    return max(abs(p - q) for p, q in zip(b, rect))
-                b = min(c.find_cards(img), key=off, default=None)
-                if b is None or off(b) > 40 * s * H / 1080:
-                    break
-                more = (b[2] - b[0]) / (299 * H / 1080)
-                x, y, w, h = new[part]
-                new[part] = [x + w * (1 - more) / 2, y, round(w * more, 5), h]
-        finally:
-            lens.areas = was
-    use(settings, new)
+        best = 0, None
+        for place in ([], near and near[0] and c.table_place(H, near[1]), c.table_place(H, (l, r, b))):
+            if place or place == []:
+                area, s = c.table_area(W, H, place), c.Schedule()
+                s.update(lens.frame(grab, box, "schedule", area=area), area)
+                n = sum(1 for row in s.seen["rows"] if row[2]) - len(s.seen["missed"])
+                if n > best[0]:
+                    best = n, place
+        if best[1] is None:
+            return LOST
+        settings.set("table", best[1])
+        return KEPT if best[1] else FINE
+    others = {p: v for p, v in lens.areas.items() if p != part}
+    if works(part, grab, box, others):
+        use(settings, others)
+        return FINE
+    for at in tickets_in(rect, grab, box, others) if part == "ticket" else [lens.keep(part, W, H, rect)]:
+        new = {**others, part: at}
+        if lens.sane(new) == new and works(part, grab, box, new):
+            use(settings, new)
+            return KEPT
+    return LOST
 
 
 def use(settings, new):
@@ -146,6 +188,7 @@ class Debug:
         self.on, self.wins, self.last, self.box = False, None, None, None
         self.area = self.held = None                    # while the timetable's box is being dragged
         self.part, self.look, self.looked = "timetable", None, 0.0      # what's being checked, and how it went
+        self.news = None                                # how the last box you drew went, for a few seconds
         self.drawing, self.start, self.done = False, None, None         # done: (part, box) waiting to be kept
         table.extra = self.work
 
@@ -220,7 +263,7 @@ class Debug:
 
     def pick(self, part):
         """Choose what to check."""
-        self.part, self.look, self.looked, self.last = part, None, 0.0, None
+        self.part, self.look, self.looked, self.last, self.news = part, None, 0.0, None, None
         for p, b in self.tabs.items():
             b.config(bg=HOT if p == part else GREY)
         first = part == "timetable"
@@ -235,7 +278,7 @@ class Debug:
         if done:
             time.sleep(.3)                              # let the sheet clear first
             try:
-                settle(*done, grab, box, self.settings)
+                self.news = (*settle(*done, grab, box, self.settings), time.monotonic() + 6)
             finally:
                 self.done, self.looked = None, 0.0
             self.table.version += 1
@@ -345,8 +388,15 @@ class Debug:
         x0, y0, x1, y1 = box
         system.place(self.wins["bar"], int(max(x0, min(x, x1 - self.WIDE))), int(max(y0, min(y, y1 - self.TALL))), self.WIDE, self.TALL)
 
+    def _news(self):
+        news = self.news
+        return news[:2] if news and not self.done and time.monotonic() < news[2] else None
+
     def _other(self, box):
         said, colour, rects = self.look or ("Looking...", SOSO, [])
+        if self.done:
+            said, colour, rects = "Looking in your box...", SOSO, []
+        said, colour = self._news() or (said, colour)
         what = box, said, colour, rects
         if what == self.last:
             return
@@ -363,7 +413,7 @@ class Debug:
     def _timetable(self, box):
         seen, area = self.table.now.seen, self._now()
         said, colour = ("Let go when it fits the timetable's left, right and bottom edges.", INK) if self.area else (
-            "Looking...", SOSO) if self.done else verdict(self.table)
+            "Looking in your box...", SOSO) if self.done else self._news() or verdict(self.table)
         rows = [] if self.area or self.done or self.table.find or not seen or not seen["head"] else (
             [(r[0], *label(r)) for r in seen["rows"]] + [(y, "can't read this row", BAD) for y in seen["missed"]])
         what = box, area, said, colour, rows

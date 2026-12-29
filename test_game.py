@@ -107,8 +107,18 @@ for size in (1.25, .8):
     spot = lens.back("ticket", 1920, 1080, c.spots(got[1], t, c.find_cards(img), img.size)[0]) if got[1] else ()
     ok("  pointing at the right place", spot and abs(spot[0] - (820 + 162 * size)) < 14 and abs(spot[1] - (300 + 60 * size)) < 14, spot)
     hit = [b for p, *_, b in [("Q", debug.check("buttons", im.crop, (0, 0, 1920, 1080))[2][0])]][0]
+    lens.areas = {}
+    x0, y0, x1, y1 = drawn["ticket"]
+    said = debug.settle("ticket", (x0 - 260, y0 - 90, x1 + 200, y1 + 60), im.crop, (0, 0, 1920, 1080), Kept())
+    ok("  a loose box round a ticket works too", said == debug.KEPT and abs(lens.fit("ticket", 1920, 1080)[0] - size) < .03 * size, said, lens.areas)
+    was = lens.areas
+    said = [debug.settle(p, (300, 200, 700, 420), im.crop, (0, 0, 1920, 1080), Kept()) for p in ("ticket", "types", "buttons", "message", "timetable")]
+    ok("  a box round nothing changes nothing", debug.KEPT not in said and debug.LOST in said and lens.areas == was, said, lens.areas)
     x = 960 + (867 - 960) * size
     ok("  and the buttons are where they really are", hit[0] < x < hit[2], hit, x)
 lens.areas = {}
+said = debug.settle("ticket", (700, 300, 1540, 1000), screen().crop, (0, 0, 1920, 1080), Kept())
+ok("a loose box when it was fine already does no harm", said == debug.FINE and lens.areas == {}, said, lens.areas)
+ok("a box from before that can't be right is dropped", lens.sane({"ticket": [-.07407, -.25185, .77778, .44352]}) == {})
 print("failed:", bad)
 sys.exit(bad)
