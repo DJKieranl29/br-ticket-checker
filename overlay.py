@@ -2,8 +2,6 @@
 import copy
 import ctypes
 import queue
-import subprocess
-import sys
 import threading
 import time
 import tkinter as tk
@@ -11,7 +9,6 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 import winsound
 from ctypes import wintypes
-from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageTk
@@ -21,6 +18,7 @@ import keys
 import panel
 import trip
 import update
+from paths import DATA, sound
 from store import Journeys, Settings, Tickets
 from grab import Grabber
 
@@ -38,7 +36,7 @@ u.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 u.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
 
 settings = Settings()
-LOG = Path(__file__).with_name("log.txt")
+LOG = DATA / "log.txt"
 HINT = 7                                            # seconds on one ticket before a reminder of the keys
 OURS = set()                                        # our own windows that may sit over the game
 SOUNDS = {c.VALID: "valid.wav", c.INVALID: "invalid.wav", c.CHECK: "scan.wav"}
@@ -47,7 +45,7 @@ SOUNDS = {c.VALID: "valid.wav", c.INVALID: "invalid.wav", c.CHECK: "scan.wav"}
 def beep(verdict):
     if not settings["sound_valid" if verdict == c.VALID else "sound_invalid"]:
         return
-    f = Path(__file__).with_name(SOUNDS[verdict])
+    f = sound(SOUNDS[verdict])
     if f.exists():
         winsound.PlaySound(str(f), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
 
@@ -501,7 +499,7 @@ class Alarm:
         k = (y1 - y0) / 1080
         if self.on is None:
             self.since = now
-            f = Path(__file__).with_name("alarm.wav")
+            f = sound("alarm.wav")
             if settings["sound_alarm"] and f.exists():
                 winsound.PlaySound(str(f), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
             Highlights._place(self.frame_h, x0, y0, x1 - x0, y1 - y0)
@@ -629,7 +627,7 @@ def main():
     root.mainloop()
     stop.set()
     if again:
-        subprocess.Popen([sys.executable, str(Path(__file__).with_name("start.py")), "--update"], cwd=Path(__file__).parent)
+        update.relaunch()
 
 
 if __name__ == "__main__":

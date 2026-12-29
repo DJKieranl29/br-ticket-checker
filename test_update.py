@@ -1,4 +1,7 @@
 """Tests for updating, on throwaway repositories. Run: .venv\\Scripts\\python test_update.py"""
+import hashlib
+import http.server
+import json
 import subprocess
 import tempfile
 import threading
@@ -74,4 +77,47 @@ while not restarts and time.monotonic() < end:
 time.sleep(1.5)
 ok("Roblox closed: restarts once", restarts == [1], restarts)
 stop.set()
+
+# ---------- the .exe and its releases, from a pretend GitHub ----------
+site, got = d / "site", d / "exe"
+site.mkdir(); got.mkdir()
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=str(site), **k)
+
+    def log_message(self, *a):
+        pass
+
+
+web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
+threading.Thread(target=web.serve_forever, daemon=True).start()
+at = f"http://127.0.0.1:{web.server_port}/"
+
+
+def release(tag, body, digest=None):
+    (site / U.FILE).write_bytes(body)
+    asset = {"name": U.FILE, "browser_download_url": at + U.FILE, "digest": digest or "sha256:" + hashlib.sha256(body).hexdigest()}
+    (site / "latest.json").write_text(json.dumps({"tag_name": tag, "assets": [asset]}))
+
+
+exe = got / U.FILE
+exe.write_bytes(b"one")
+rel = lambda works=True, v="1.0.0", where="latest.json": U.Release(exe, v, got, at + where, lambda f: works)
+release("v1.0.0", b"one")
+ok("exe: same version, nothing to do", rel().look() == ("", "Up to date") and not rel().apply())
+release("v0.9.9", b"old")
+ok("exe: never goes back", rel().look()[0] == "")
+release("v1.0.10", b"two")
+ok("exe: 1.0.10 is newer than 1.0.9", rel(v="1.0.9").look() == ("v1.0.10", "Update ready"))
+release("v1.1.0", b"bad", "sha256:" + "0" * 64)
+ok("exe: a damaged download is refused", not rel().apply() and exe.read_bytes() == b"one" and not rel().new.exists())
+release("v1.1.0", b"broken")
+ok("exe: one that won't run is refused", not rel(False).apply() and exe.read_bytes() == b"one")
+ok("exe: and not tried again", not rel().look()[0] and "didn't work" in rel().look()[1])
+release("v1.1.1", b"two")
+ok("exe: a good one goes in", rel().apply() and exe.read_bytes() == b"two" and rel().old.read_bytes() == b"one")
+ok("exe: the old one is tidied up next time", not rel(v="1.1.1").apply() and not rel().old.exists())
+ok("exe: no connection, carries on", not rel(where="gone").apply() and rel(where="gone").look()[1] == "Couldn't reach GitHub")
 print("failed:", bad)

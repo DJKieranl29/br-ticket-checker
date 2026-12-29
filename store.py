@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
-HERE = Path(__file__).parent
+from paths import DATA as HERE
 
 
 def load(path, default):

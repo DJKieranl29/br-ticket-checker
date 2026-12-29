@@ -19,6 +19,8 @@ from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
 from winrt.windows.media.ocr import OcrEngine
 from winrt.windows.storage.streams import DataWriter
 
+from paths import DATA
+
 VALID, INVALID, CHECK = "VALID", "INVALID", "CHECK"
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 _local = threading.local()          # the Windows reader does one job at a time, so one per thread
@@ -210,7 +212,7 @@ def _below(lines, label, k):
 class Codes:
     """Learns which station each three-letter code on phone tickets is, for when a name can't be read."""
 
-    def __init__(self, path=Path(os.environ.get("BR_CODES") or Path(__file__).with_name("station_codes.json"))):
+    def __init__(self, path=Path(os.environ.get("BR_CODES") or DATA / "station_codes.json")):
         self.path = path
         try:
             self.seen = json.loads(path.read_text(encoding="utf-8"))
@@ -430,7 +432,7 @@ def read_fourthcard(lines, k):
 class Colours:
     """Each Fourthcard has its own colour. Learns new ones, so a covered title doesn't matter."""
 
-    def __init__(self, path=Path(__file__).with_name("card_colours.json")):
+    def __init__(self, path=DATA / "card_colours.json"):
         self.path, self.seen = path, {}
         try:
             self.known = json.loads(path.read_text(encoding="utf-8"))

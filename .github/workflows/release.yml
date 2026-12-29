@@ -1,0 +1,49 @@
+# Push a tag like v1.0.1 and this tests the code, builds the .exe and puts it in Releases.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          python -m pip install -r requirements.txt pyinstaller==6.22.3
+          if ($LASTEXITCODE) { exit 1 }
+      - name: The tag must match version.py
+        shell: bash
+        run: test "v$(python -c 'import version; print(version.VERSION)')" = "$GITHUB_REF_NAME"
+      - name: Test
+        run: |
+          foreach ($t in "checker", "trip", "store", "keys", "update") {
+            python "test_$t.py" | Tee-Object out.txt
+            if ($LASTEXITCODE -or (Select-String out.txt -Pattern "^FAIL")) { exit 1 }
+          }
+      - name: Build
+        env:
+          PY: python
+        run: cmd /c build.bat
+      - name: Check the exe runs
+        run: |
+          $p = Start-Process dist\br-ticket-checker.exe "--selftest" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "it never finished" }
+          "exit code $($p.ExitCode) (3 means this PC has no Windows text reader)"
+          if ($p.ExitCode -notin 0, 3) { exit 1 }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: gh release create "$GITHUB_REF_NAME" dist/br-ticket-checker.exe --repo "$GITHUB_REPOSITORY" --verify-tag --title "Ticket checker ${GITHUB_REF_NAME#v}" --generate-notes --notes "$(cat release-notes.md)"

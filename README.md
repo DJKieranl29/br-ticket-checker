@@ -14,39 +14,16 @@ A helper for guards in **British Railway** on Roblox. It reads the ticket on you
 
 ## Setup
 
-You need Windows 10 or 11, with Windows set to English. It was made and tested at 1920 x 1080.
+You need Windows 10 or 11, with Windows set to English. It was made and tested at 1920 x 1080. You don't need Python or anything else.
 
-1. **Install Python 3.13 and Git.** Open the Start menu, type `PowerShell`, open it, and run these one at a time:
+1. **[Download br-ticket-checker.exe](https://github.com/DJKieranl29/br-ticket-checker/releases/latest/download/br-ticket-checker.exe)** and put it somewhere you'll keep it, like your Desktop.
+2. **Double-click it.** Windows will probably say it "protected your PC". That's because the file isn't signed with a paid certificate, so Windows doesn't know who made it. If you're happy to run it, click **More info**, then **Run anyway**. If you aren't, don't: all the code is on this page, and you can [run it from the code](#running-it-from-the-code) instead.
+3. **Wait for it to start.** A "Ticket checker" box shows while it loads. The first time can take up to half a minute while Windows scans it.
+4. **Open British Railway.** A small panel appears at the bottom right of the game, next to the valid ticket types.
 
-   ```powershell
-   winget install -e --id Python.Python.3.13
-   ```
+Only download it from this page. If your antivirus blocks it, don't turn the antivirus off: run it from the code instead.
 
-   ```powershell
-   winget install -e --id Git.Git
-   ```
-
-2. **Close PowerShell and open it again**, so it notices what you installed.
-
-3. **Download the checker** into your user folder:
-
-   ```powershell
-   git clone https://github.com/DJKieranl29/br-ticket-checker.git "$HOME\br-ticket-checker"
-   ```
-
-   Use this instead of GitHub's "Download ZIP" button. A ZIP copy can't update itself.
-
-4. **Open the folder:**
-
-   ```powershell
-   explorer "$HOME\br-ticket-checker"
-   ```
-
-5. **Double-click `start.bat`.** The first start takes a minute or so while it sets itself up. After that it opens in a few seconds.
-
-6. **Open British Railway.** A small panel appears at the bottom right of the game, next to the valid ticket types.
-
-To close it, click the **X** on the panel. To remove it, delete the folder.
+To close it, click the **X** on the panel. To remove it, delete the exe and the `BR Ticket Checker` folder (see [Your files](#your-files)).
 
 ## Your first shift
 
@@ -114,15 +91,25 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 
 ## Updates
 
-It updates itself from this page when it starts, and once Roblox has been closed for a minute. It never restarts while Roblox is open unless you press **Update now**. If a new version won't load, it goes back to the one that worked. `updates.log` says what happened.
+It updates itself from this page's [releases](https://github.com/DJKieranl29/br-ticket-checker/releases) when it starts, and once Roblox has been closed for a minute. It never restarts while Roblox is open unless you press **Update now**. An update can take a minute, and the starting box says what it's doing. Each one is checked and test-run before it replaces the old version. If it doesn't work, you stay on the one you have.
 
 Automatic updates mean it runs new code from this page without asking. Turn off **Update by itself** if you'd rather choose.
 
+## Your files
+
+Your settings, tickets, journeys, timings and logs are in one folder. To open it, press **Windows + R**, paste this and press Enter:
+
+```
+%LOCALAPPDATA%\BR Ticket Checker
+```
+
+Updates never touch it. To use your own sounds, put a `valid.wav`, `invalid.wav` or `alarm.wav` in there.
+
 ## Privacy
 
-It sends nothing about you anywhere. The only connection it makes is to GitHub for updates, and to Python's package site for setup and the parts it needs.
+It sends nothing about you anywhere. The only connection it makes is to GitHub, for updates.
 
-It keeps a full picture of the game for each ticket in the `tickets` folder on your PC, which can include the game's chat and other players' names. It keeps the last 500, plus any mistakes. Delete the `tickets` folder and `tickets.json` with the checker closed to clear them.
+It keeps a full picture of the game for each ticket in the `tickets` folder with [your files](#your-files), which can include the game's chat and other players' names. It keeps the last 500, plus any mistakes. Delete the `tickets` folder and `tickets.json` with the checker closed to clear them.
 
 ## If something's wrong
 
@@ -130,12 +117,37 @@ It keeps a full picture of the game for each ticket in the `tickets` folder on y
 - **"Waiting for Roblox":** it can't see the game window.
 - **It can't read tickets:** use 1920 x 1080 and make sure Windows has English installed under Settings > Time & language.
 - **It thinks you're on another train:** press **New train** in Settings.
-- **Setup failed:** check you have Python 3.13, then run `start.bat` again.
-- **Reader error:** `log.txt` in the folder says what happened.
+- **"Already open":** it's running, so look at the bottom right of the game. If you can't see it, end `br-ticket-checker.exe` in Task Manager.
+- **Reader error:** `log.txt` in [your files](#your-files) says what happened.
+
+## Running it from the code
+
+This does the same thing without the exe. It updates from the code on this page.
+
+1. Install Python 3.13 and Git. In PowerShell, run these one at a time, then close PowerShell and open it again:
+
+   ```powershell
+   winget install -e --id Python.Python.3.13
+   ```
+
+   ```powershell
+   winget install -e --id Git.Git
+   ```
+
+2. Download it. Don't use "Download ZIP", as a ZIP copy can't update itself:
+
+   ```powershell
+   git clone https://github.com/DJKieranl29/br-ticket-checker.git "$HOME\br-ticket-checker"
+   ```
+
+3. Open the `br-ticket-checker` folder in your user folder and double-click `start.bat`. The first start takes a minute or so.
+
+Your files are kept in that same folder.
 
 ## For developers
 
-- Sounds are `valid.wav`, `invalid.wav` and `alarm.wav`.
+- **To release a version:** change `version.py`, commit, then push a tag that matches, like `v1.0.1`. GitHub tests it, builds the exe and publishes it. Everyone using the exe then gets it automatically.
+- **To build the exe yourself:** `.venv\Scripts\pip install pyinstaller`, then `build.bat`.
 - It learns Fourthcard colours (`card_colours.json`) and station codes (`station_codes.json`) as you play. Delete either to start again.
-- Your own files (settings, tickets, journeys, timings, learned codes and logs) are ignored by git and never replaced by an update. It won't update over program files you've edited.
+- When run from the code, your own files are ignored by git, and it won't update over program files you've edited.
 - Tests: `.venv\Scripts\python test_checker.py`, and the same for `test_trip.py`, `test_store.py`, `test_keys.py` and `test_update.py`.

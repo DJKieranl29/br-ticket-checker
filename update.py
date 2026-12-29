@@ -1,19 +1,160 @@
-"""Keeps the checker up to date from GitHub.
+"""Keeps the checker up to date from GitHub: the .exe from its releases, a git copy from the code.
 
 Updates go in when the program starts, before anything else is loaded. While it runs it only looks,
 and restarts itself once Roblox has been closed, or when you press Update now.
 """
+import ctypes
+import hashlib
+import json
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+from paths import ASSETS as HERE
+from paths import DATA, EXE
+from version import VERSION
+
+LATEST = "https://api.github.com/repos/DJKieranl29/br-ticket-checker/releases/latest"
+FILE = "br-ticket-checker.exe"
 NEEDS = "requirements.txt"
 QUIET = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "PYTHONUTF8": "1"}
+
+
+def write_log(folder, text):
+    try:
+        with open(folder / "updates.log", "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%d %b %H:%M:%S}  {text}\n")
+    except OSError:
+        pass
+
+
+def fresh():
+    """Surroundings for starting another copy, so it doesn't share the unpacked files of this one."""
+    return {**{k: v for k, v in os.environ.items() if not k.startswith("_PYI")}, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+
+
+def relaunch(how="--update"):
+    """Start again, updating first unless that's just been done."""
+    if EXE:
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
+    subprocess.Popen([sys.executable] + ([] if EXE else [str(HERE / "start.py")]) + [how], cwd=DATA if EXE else HERE,
+                     env=fresh())
+
+
+def number(tag):
+    """"v1.2.0" as something that can be compared, or () if it isn't a version."""
+    return tuple(int(n) for n in tag.lstrip("v").split(".")) if re.fullmatch(r"v?\d+(\.\d+)+", tag) else ()
+
+
+def say(text=None):
+    """Change the words on the .exe's starting window, or close it."""
+    try:
+        import pyi_splash                               # only there inside the .exe
+        pyi_splash.update_text(text) if text else pyi_splash.close()
+    except Exception:
+        pass
+
+
+class Release:
+    """Updates the .exe from the newest release."""
+
+    def __init__(self, exe=None, version=VERSION, data=DATA, latest=LATEST, test=None):
+        self.exe, self.now, self.data, self.latest = Path(exe or sys.executable), version, Path(data), latest
+        self.new, self.old = self.exe.with_suffix(".new.exe"), self.exe.with_suffix(".old.exe")
+        self.skip = self.data / "update_skipped.txt"
+        self.test = test or self._test
+        self.found = None
+
+    def log(self, text):
+        write_log(self.data, text)
+
+    def version(self):
+        return self.now
+
+    @staticmethod
+    def _open(url, wait):
+        return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "br-ticket-checker"}), timeout=wait)
+
+    def look(self):
+        """(the newer version or "", what to tell you)"""
+        self.found = None
+        try:
+            with self._open(self.latest, 10) as r:
+                got = json.load(r)
+            tag = got["tag_name"]
+            file = next((a for a in got["assets"] if a["name"] == FILE), None)
+        except (OSError, ValueError, KeyError, TypeError):
+            return "", "Couldn't reach GitHub"
+        if not number(tag) or number(tag) <= number(self.now):
+            return "", "Up to date"
+        if not file or not str(file.get("digest", "")).startswith("sha256:"):
+            return "", "Up to date"                     # the release is still being put together
+        try:
+            if self.skip.read_text().strip() == tag:
+                return "", "The latest version didn't work, waiting for the next"
+        except OSError:
+            pass
+        self.found = file["browser_download_url"], file["digest"][7:].lower()
+        return tag, "Update ready"
+
+    def apply(self):
+        """Swap this .exe for the newest one, once it's proved to work. True if it changed."""
+        for left in (self.old, self.new):
+            try:
+                left.unlink(missing_ok=True)
+            except OSError:
+                pass                                    # the last one is still closing: next time
+        tag, said = self.look()
+        if not tag:
+            if said != "Up to date":
+                self.log(said)
+            return False
+        say(f"Downloading update {tag}...")
+        try:
+            seen = hashlib.sha256()
+            with self._open(self.found[0], 30) as r, open(self.new, "wb") as f:
+                while part := r.read(1 << 18):
+                    seen.update(part)
+                    f.write(part)
+        except OSError as e:
+            self.log(f"couldn't download {tag}: {e}")
+            self.new.unlink(missing_ok=True)
+            return False
+        if seen.hexdigest() != self.found[1]:
+            self.log(f"{tag} didn't download properly, kept {self.now}")
+            self.new.unlink(missing_ok=True)
+            return False
+        say("Checking the update works...")
+        if not self.test(self.new):
+            self.log(f"{tag} didn't work, kept {self.now}")
+            self.skip.write_text(tag)
+            self.new.unlink(missing_ok=True)
+            return False
+        try:
+            self.exe.replace(self.old)                  # Windows lets a running .exe be renamed, not replaced
+            try:
+                self.new.replace(self.exe)
+            except OSError:
+                self.old.replace(self.exe)
+                raise
+        except OSError as e:
+            self.log(f"couldn't swap in {tag}: {e}")
+            return False
+        self.log(f"updated {self.now} to {tag}")
+        return True
+
+    @staticmethod
+    def _test(exe):
+        try:
+            return subprocess.run([str(exe), "--selftest"], env={**fresh(), "PYINSTALLER_SUPPRESS_SPLASH_SCREEN": "1"}, timeout=120, creationflags=0x08000000).returncode in (0, 3)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
 
 
 class Updater:
@@ -36,11 +177,7 @@ class Updater:
         return self.run("git", *args, wait=wait)
 
     def log(self, text):
-        try:
-            with open(self.folder / "updates.log", "a", encoding="utf-8") as f:
-                f.write(f"{datetime.now():%d %b %H:%M:%S}  {text}\n")
-        except OSError:
-            pass
+        write_log(self.folder, text)
 
     def version(self):
         good, out = self.git("log", "-1", "--format=%cd (%h)", "--date=format:%d %b %Y %H:%M")
@@ -104,7 +241,7 @@ class Checker(threading.Thread):
     def __init__(self, stop, on, playing, restart, updater=None, every=900, idle=60):
         super().__init__(daemon=True)
         self.stop, self.on, self.playing, self.restart = stop, on, playing, restart
-        self.updater, self.every, self.idle = updater or Updater(), every, idle
+        self.updater, self.every, self.idle = updater or updates(), every, idle
         self.ready, self.said, self.version, self.asked = "", "", "", threading.Event()
 
     def run(self):
@@ -125,10 +262,13 @@ class Checker(threading.Thread):
             self.stop.wait(1)
 
 
+def updates():
+    return Release() if EXE else Updater()
+
+
 def setting():
     """Whether automatic updates are on, without loading the rest of the program."""
-    from json import loads
     try:
-        return loads((HERE / "settings.json").read_text(encoding="utf-8")).get("updates", True) is not False
+        return json.loads((DATA / "settings.json").read_text(encoding="utf-8")).get("updates", True) is not False
     except (OSError, ValueError, AttributeError):
         return True

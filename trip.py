@@ -16,9 +16,9 @@ from PIL import ImageOps
 from rapidfuzz import fuzz
 
 import checker as c
+from paths import DATA as HERE
 from store import load, save
 
-HERE = Path(__file__).parent
 SHORT = 75          # a run shorter than this isn't worth starting checks on
 GUARDING = 50       # until we've timed some
 OPENING, OPEN, LEAVING, OTHER = "opening", "open", "leaving", "other"

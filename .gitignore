@@ -13,3 +13,7 @@ card_colours.json
 log*.txt
 update_skipped.txt
 *.part
+
+build/
+dist/
+*.exe
