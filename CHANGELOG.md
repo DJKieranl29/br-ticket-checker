@@ -1,0 +1,39 @@
+# Changelog
+
+The Changelog tab in the ticket checker shows this page.
+
+## 1.5.0 - 29 Dec 2026
+
+- **New look for the panel.** It's shaped like a ticket, with a big coloured end you can read out of the corner of your eye. It shows where the ticket is from and to, what's wrong with it, and which keys to press.
+- **New starting screen.** It shows what it's doing, and has buttons for GitHub, reporting a problem and what's new.
+- **New Changelog tab.** Click the cog, then **Changelog**, to see what's changed in each version. It comes straight from GitHub.
+- **Easier to report a problem.** Pick a ticket it got wrong in the **Tickets** tab and press **Report it**. It opens the report page and gives you the picture to drag in, with the chat covered up.
+
+## 1.4.1 - 29 Dec 2026
+
+- **Fixed:** drawing a big box round a ticket in **Debug** could stop it reading any tickets. If that happened to you, this puts it right by itself.
+
+## 1.4.0 - 29 Dec 2026
+
+- **New:** if it reads something wrong, you can draw a box round the real thing on your screen: the timetable, ticket, valid types, buttons, message or points. Click the cog, then **Debug**.
+
+## 1.3.1 - 29 Dec 2026
+
+- **New:** a Credits tab.
+- **Mac:** it can find small timetables, and the Mac version is back.
+
+## 1.3.0 - 29 Dec 2026
+
+- **New:** if it can't read your timetable, you can see where it's looking and put it right.
+
+## 1.2.0 - 29 Dec 2026
+
+- **New:** the Journeys tab shows where each train ran from and to, and the points you earned on it.
+
+## 1.1.0 - 29 Dec 2026
+
+- **New:** a Mac version.
+
+## 1.0.0 - 29 Dec 2026
+
+- The first release, as a single exe that updates itself.

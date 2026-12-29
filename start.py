@@ -3,7 +3,7 @@ import sys
 
 import system
 import update
-from paths import EXE
+from version import VERSION
 
 
 def selftest():
@@ -13,11 +13,17 @@ def selftest():
     from PIL import Image, ImageDraw
 
     import checker as c
+    import news
     import overlay
     import panel
     from paths import ASSETS
     tkinter.Tcl()
     panel.render("INVALID", "INVALID", ["Date: test"], None, 1.0)
+    if not system.MAC:
+        import boot
+        boot.picture()
+    if VERSION not in [v[0] for v in news.Changelog().all]:
+        return 1
     if not all((ASSETS / f).exists() for f in ("valid.wav", "invalid.wav", "alarm.wav", "logo.png")) or not overlay.main:
         return 1
     if not system.can_read():
@@ -36,24 +42,47 @@ def selftest():
 def main():
     if "--selftest" in sys.argv:
         sys.exit(selftest())
-    restarted = "--update" in sys.argv
+    restarted, updated = "--update" in sys.argv, "--updated" in sys.argv
     update.say("Starting...")
     # a second copy would press the buttons twice
-    if not system.alone(15 if restarted or "--updated" in sys.argv else 0):
+    if not system.alone(15 if restarted or updated else 0):
         update.say()
         system.message("The ticket checker is already open.")
         return
-    if "--updated" not in sys.argv and (update.setting() or restarted):
-        up = update.updates()
+    screen = None
+    if not system.MAC:
         try:
-            if up.apply() and EXE:
-                update.relaunch("--updated")            # this is still the old one
+            from boot import Boot
+            screen = Boot()
+            update.heard = screen.say
+            import pyi_splash                           # only there inside the .exe
+            pyi_splash.close()
+        except ImportError:
+            pass
+        except Exception as e:                          # it's only for show, so carry on without it
+            update.write_log(update.DATA, f"starting window failed: {e!r}")
+            update.say()
+    wait = screen.wait if screen else lambda work: work()
+    if not updated and (update.setting() or restarted):
+        up = update.updates()
+        update.say("Looking for updates...", .1)
+        try:
+            if wait(up.apply):
+                update.relaunch("--updated")            # what's loaded so far is still the old version
                 return
         except Exception as e:                          # an update must never stop it from starting
             up.log(f"update failed: {e!r}")
+    update.say("Loading the ticket reader...", .85)
+
+    def heavy():
+        import numpy, rapidfuzz                         # noqa: F401, E401
+    wait(heavy)
     import overlay
-    update.say()
-    overlay.main()
+    if screen:
+        overlay.main(screen)
+    else:
+        update.say()
+        overlay.main()
 
 
 if __name__ == "__main__":

@@ -481,13 +481,15 @@ class Alarm:
             cv.create_text(W / 2, t + 104 * k, text="Cancel the ticket and watch the doors", fill="white", font=system.ui("semi", -int(26 * k)))
 
 
-def main():
+def main(screen=None):
+    """screen: the starting window, if there is one."""
     system.hurry()
     LOG.write_text("")
-    root = tk.Tk()
+    root = screen.root if screen else tk.Tk()
     root.title("Ticket checker panel")
     root.overrideredirect(True)
     root.geometry("10x10+-9000+-9000")
+    root.deiconify()
     clear = system.clear("#%02x%02x%02x" % panel.CLEAR)
     root.configure(bg=clear)
     face = tk.Label(root, bg=clear, bd=0, highlightthickness=0)
@@ -531,7 +533,7 @@ def main():
     updates.start()
     finder = debug.Debug(root, settings, table, Highlights.CLEAR)
     window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates, table, finder)
-    state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None}
+    state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None, "since": None}
 
     def under(e):
         """What the mouse is over on the panel."""
@@ -568,14 +570,23 @@ def main():
         state["item"] = item
         open_now = table.ticket and table.tickets.get(table.ticket)
         flag = bool(open_now and open_now["wrong"]) if open_now else None
-        item = item and (flag, item[:4], round(item[4], 2) if len(item) > 4 and item[4] is not None else None, settings["place"])
+        route = item and item[0] in panel.SAYS and open_now and (open_now["from"], open_now["to"], open_now["kind"] + (
+            f", {open_now['discount']} Fourthcard" if open_now["discount"] else "")) or None
+        # a new result lights up for a moment, so it catches your eye
+        if not item or item[0] not in panel.SAYS:
+            state["since"] = None
+        elif state["since"] is None or state["since"][0] != item[0]:
+            state["since"] = item[0], time.perf_counter()
+        age = time.perf_counter() - state["since"][1] if state["since"] else 9
+        flash = next((v for end, v in ((.08, 1), (.16, .6), (.24, .3)) if age < end), 0)
+        item = item and (route, flash, flag, item[:4], round(item[4], 2) if len(item) > 4 and item[4] is not None else None, settings["place"])
         if item and item != state["last"]:
             state["last"] = item
-            flag, (kind, title, why, box), part, place = item
+            route, flash, flag, (kind, title, why, box), part, place = item
             state["box"] = units(box) if box else state["box"]
             x0, y0, x1, y1 = state["box"]
             k, n = (y1 - y0) / 1080 if y1 > y0 else 1, system.scale()
-            pic, state["hot"] = panel.render(kind, title, [f"{a}: {b}" if a else b for a, b in why], part, k * n, flag=flag)
+            pic, state["hot"] = panel.render(kind, title, [f"{a}: {b}" if a else b for a, b in why], part, k * n, flag=flag, trip=route, flash=flash)
             w, h = round(pic.width / n), round(pic.height / n)
             if place == "Top right":                # between the clock and the coins
                 x, y = x1 - int(236 * k) - w, y0 + int(4 * k)
@@ -589,6 +600,8 @@ def main():
         root.after(15, tick)
 
     tick()
+    if screen:
+        screen.ready(lambda: window.show("Changelog"))
     root.mainloop()
     stop.set()
     if again:

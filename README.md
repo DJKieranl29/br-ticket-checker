@@ -134,7 +134,7 @@ Updates never touch it. To use your own sounds, put a `valid.wav`, `invalid.wav`
 
 ## Privacy
 
-It sends nothing about you anywhere. The only connection it makes is to GitHub, for updates.
+It sends nothing about you anywhere. The only connection it makes is to GitHub, for updates and the changelog. Nothing is reported unless you send it yourself.
 
 It keeps a full picture of the game for each ticket in the `tickets` folder with [your files](#your-files), which can include the game's chat and other players' names. It keeps the last 500, plus any mistakes. Delete the `tickets` folder and `tickets.json` with the checker closed to clear them.
 
@@ -151,7 +151,18 @@ For the timetable you can also press **Find it** to have it look for itself, dra
 
 If it's only getting a station's name wrong, click that station in the **Debug** tab, type the right name and press **Save**.
 
-Still stuck? [Tell me here](https://github.com/DJKieranl29/br-ticket-checker/issues) with a screenshot of the box showing. Hide the chat and other players' names first.
+Still stuck? [Tell me here](https://github.com/DJKieranl29/br-ticket-checker/issues/new?template=problem.yml), and please add a picture.
+
+## Report a problem
+
+**Please add a picture.** Seeing what you saw is by far the quickest way for me to fix it.
+
+- **It got a ticket wrong:** click the cog, then **Tickets**, pick the ticket and press **Report it**. It opens the report page with the details filled in, and a folder with the picture. Drag the picture into the page.
+- **Anything else:** [fill this in](https://github.com/DJKieranl29/br-ticket-checker/issues/new?template=problem.yml) with a screenshot of the whole game window.
+
+You need a free GitHub account. Reports are public. The picture from **Report it** has the chat and player list covered up, but check it for other players' names before you send it.
+
+[What's changed in each version](CHANGELOG.md) is also in the **Changelog** tab.
 
 ## If something's wrong
 

@@ -53,7 +53,7 @@ def hint(verdict, none, rejecting):
     if rejecting:
         return "E rejects, Q cancels"
     if verdict == c.INVALID:                            # E would accept it at this point
-        return "Click what's wrong, then E rejects. Q cancels"
+        return "Click what's wrong, then E. Q cancels"
     return "E accepts, Q cancels"
 
 

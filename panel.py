@@ -1,5 +1,6 @@
 """How the overlay looks: the small panel over the game, and the window behind its cog."""
 import tkinter as tk
+import re
 import webbrowser
 from tkinter import ttk
 
@@ -8,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 import checker as c
 import debug
 import icons
+import news
 import system
 import update
 from paths import ASSETS
@@ -16,9 +18,10 @@ from version import VERSION
 CLEAR = (1, 2, 3)
 BG, EDGE, INK, SOFT, FAINT = (22, 24, 31), (58, 62, 76), (244, 246, 250), (176, 182, 196), (122, 128, 144)
 #        accent colour, icon
-LOOKS = {"VALID": ((52, 184, 104), "\ue73e"), "INVALID": ((186, 58, 66), "\ue711"), "CHECK": ((184, 128, 24), "\ue7ba"),
-         "STOP": ((214, 40, 48), "\ue7ba"), "SOON": ((184, 128, 24), "\ue7ba"), "IDLE": ((96, 104, 128), "\ue7c0"), "BUSY": ((96, 104, 128), "\ue721")}
-WIDTH = 372
+LOOKS = {"VALID": ((30, 158, 84), "\ue73e"), "INVALID": ((206, 48, 58), "\ue711"), "CHECK": ((206, 134, 16), "\ue7ba"),
+         "STOP": ((214, 40, 48), "\ue7ba"), "SOON": ((206, 134, 16), "\ue7ba"), "IDLE": ((74, 82, 106), "\ue7c0"), "BUSY": ((84, 78, 150), "\ue721")}
+WIDTH = 384
+SAYS = {"VALID": (94, 230, 154), "INVALID": (255, 112, 120), "STOP": (255, 112, 120), "CHECK": (255, 194, 84)}     # the big word
 _fonts = {}
 
 
@@ -48,53 +51,132 @@ def wrap(text, f, width):
     return lines
 
 
-def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None):
-    """The panel as a picture, and where its two buttons are: {name: (l, t, r, b)}."""
+def shade(colour, other, part):
+    return tuple(round(a + (b - a) * part) for a, b in zip(colour, other))
+
+
+def arrow(d, x, y, w, ink, width):
+    d.line((x, y, x + w, y), fill=ink, width=width)
+    d.line((x + w * .58, y - w * .34, x + w, y, x + w * .58, y + w * .34), fill=ink, width=width, joint="curve")
+
+
+def keyed(d, x, y, text, f, small, z, ink):
+    """A line of text with E and Q drawn as keys."""
+    for word in text.split():
+        if word.strip(",.") in ("E", "Q"):
+            d.rounded_rectangle((x, y - 9 * z, x + 18 * z, y + 9 * z), 4 * z, fill=INK)
+            d.text((x + 9 * z, y), word[0], font=small, fill=BG, anchor="mm")
+            x += (24 if len(word) == 1 else 34) * z
+        else:
+            end = word[-1] in ",."                      # a gap does the job of the comma
+            d.text((x, y), word.rstrip(",."), font=f, fill=ink, anchor="lm")
+            x += f.getlength(word.rstrip(",.") + " ") + (8 * z if end else 0)
+
+
+def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None, trip=None, flash=0):
+    """The panel as a picture, and where its buttons are: {name: (l, t, r, b)}.
+
+    It's shaped like a ticket: a coloured stub you can read out of the corner of your eye, then the details.
+    It stays dark on purpose. Orange and cream would be read as a real ticket, as it sits where they open.
+    lines: "What: why" each. trip: (from, to, what sort of ticket). flash: 0 to 1, how lit up it is as it appears."""
     z = 2 * k                                       # drawn double size, then shrunk, for smooth edges
     accent, icon = LOOKS[kind]
     verdict = kind in ("VALID", "INVALID", "CHECK", "STOP")
-    big, small = font("bold", (25 if verdict else 17) * z), font("text", 13.5 * z)
-    room = (WIDTH - 72 - 16 - (0 if verdict or not buttons else 52)) * z
-    heads = wrap(title, big, room)
-    body = [w for l in lines if l for w in wrap(l, small, (WIDTH - 72 - 16) * z)][:5]
-    hh, bh = (31 if verdict else 23) * z, 19 * z
-    H = int(max(64 * z, 14 * z + hh * len(heads) + bh * len(body) + 14 * z) + (8 * z if part is not None else 0))
-    W = int(WIDTH * z)
-    img = Image.new("RGB", (W, H), CLEAR)
+    stub = 78 if verdict else 56
+    left, edge = stub + 18, WIDTH - 16
+    room = (edge - left) * z
+    back = shade(BG, accent, .2 if verdict else .06)
+    bright = shade(accent, (255, 255, 255), .45)
+    soft = shade(SOFT, bright, .25 if verdict else 0)
+    lit = shade(accent, (255, 255, 255), flash * .7)
+    big, name, text = font("bold", (29 if verdict else 17) * z), font("semi", 14.5 * z), font("text", 13 * z)
+
+    # what goes in it, top to bottom: (height, how to draw it)
+    rows = []
+    for line in wrap(title, big, room - (0 if verdict or not buttons else 44 * z)):
+        rows.append((35 if verdict else 23, lambda y, line=line: d.text((left * z, y), line, font=big, fill=SAYS.get(kind, INK), anchor="lm")))
+    tips = [l for l in lines if verdict and kind != "STOP" and l and ": " not in l]
+    for line in [l for l in lines if l and l not in tips]:
+        what, _, why = line.partition(": ") if verdict and kind != "STOP" else ("", "", line)
+        if what:                                    # the part that's wrong, then why
+            wide = name.getlength(what) + 9 * z
+            said = wrap(why, text, room - wide)
+            for i, bit in enumerate(said[:3]):
+                def put(y, i=i, bit=bit, what=what, wide=wide):
+                    if not i:
+                        d.text((left * z, y), what, font=name, fill=INK, anchor="lm")
+                    d.text((left * z + wide, y + .6 * z), bit, font=text, fill=shade(SOFT, INK, .5), anchor="lm")
+                rows.append((21, put))
+        else:
+            for bit in wrap(why, text, room):
+                rows.append((19, lambda y, bit=bit: d.text((left * z, y), bit, font=text, fill=soft, anchor="lm")))
+    rows = rows[:7]
+    if verdict and trip and trip[0] and trip[1]:
+        a, b, sort = trip
+        short = font("semi", 13 * z)
+
+        def fit(t, most):
+            while short.getlength(t) > most:
+                t = t[:-2].rstrip() + "\u2026"
+            return t
+        first = fit(a, room * .46)
+
+        def ends(y):
+            d.text((left * z, y), first, font=short, fill=INK if kind == "VALID" else soft, anchor="lm")
+            x = left * z + short.getlength(first) + 8 * z
+            arrow(d, x, y + z, 12 * z, bright, max(2, round(1.6 * z)))
+            d.text((x + 20 * z, y), fit(b, room - (x + 20 * z - left * z)), font=short, fill=INK if kind == "VALID" else soft, anchor="lm")
+        rows.append((22, ends))
+        if sort and kind == "VALID":
+            rows.append((18, lambda y: d.text((left * z, y), wrap(sort, text, room)[0], font=text, fill=soft, anchor="lm")))
+    tip = tips[-1] if tips else ""
+    foot = 32 if tip else 0
+    bar = 12 if part is not None else 0
+    tall = max(84 if verdict else 60, 24 + sum(h for h, _ in rows))
+    H, W = int((tall + foot + bar) * z), int(WIDTH * z)
+
+    img = Image.new("RGB", (W, H), back)
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, W - 1, H - 1), 14 * z, fill=BG, outline=accent if verdict else EDGE, width=max(2, int(1.5 * z)))
-    mid = (H - (8 * z if part is not None else 0)) / 2
-    d.ellipse((16 * z, mid - 20 * z, 56 * z, mid + 20 * z), fill=accent)
-    glyph(d, (36 * z, mid), icon, 19 * z, INK, accent)
-    y = mid - (hh * len(heads) + bh * len(body)) / 2
-    for line in heads:
-        d.text((72 * z, y + hh / 2), line, font=big, fill=INK, anchor="lm")
-        y += hh
-    for line in body:
-        d.text((72 * z, y + bh / 2), line, font=small, fill=SOFT, anchor="lm")
-        y += bh
-    if part is not None:
-        l, r, t = 16 * z, W - 16 * z, H - 13 * z
-        d.rounded_rectangle((l, t, r, t + 4 * z), 2 * z, fill=(48, 52, 64))
+    d.rectangle((0, 0, stub * z, H), fill=lit)
+    y = (tall - sum(h for h, _ in rows)) / 2
+    for h, put in rows:
+        put((y + h / 2) * z)
+        y += h
+    if tip:
+        d.rectangle((stub * z, tall * z, W, H), fill=shade(back, (0, 0, 0), .35))
+        keyed(d, left * z, (tall + foot / 2) * z, tip, font("semi", 13 * z), font("bold", 12 * z), z, INK)
+    if bar:                                         # how far through the run
+        t = (tall + foot - 3) * z
+        d.rounded_rectangle((left * z, t, edge * z, t + 5 * z), 2.5 * z, fill=shade(back, (255, 255, 255), .14))
         if part > .01:
-            d.rounded_rectangle((l, t, l + max(4 * z, (r - l) * min(1, part)), t + 4 * z), 2 * z, fill=accent)
+            d.rounded_rectangle((left * z, t, left * z + max(5 * z, room * min(1, part)), t + 5 * z), 2.5 * z, fill=bright)
+    mid = (tall + foot + bar) / 2
+    if verdict:
+        d.ellipse(((stub / 2 - 25) * z, (mid - 25) * z, (stub / 2 + 25) * z, (mid + 25) * z), outline=shade(lit, (255, 255, 255), .55), width=round(2 * z))
+    glyph(d, (stub / 2 * z, mid * z), icon, (31 if verdict else 23) * z, (255, 255, 255), lit)
+    for i in range(int((tall + foot + bar - 22) // 7)):     # where the stub tears off
+        at = (15 + i * 7) * z
+        d.ellipse(((stub - 1.5) * z, at - 1.5 * z, (stub + 1.5) * z, at + 1.5 * z), fill=shade(BG, (0, 0, 0), .4))
     hot = {}
     if buttons and not verdict:
-        for name, sign, x in (("settings", "\ue713", WIDTH - 46), ("close", "\ue711", WIDTH - 21)):
-            glyph(d, (x * z, 19 * z), sign, 12 * z, FAINT, BG)
-            hot[name] = tuple(int(v * k) for v in (x - 12, 6, x + 12, 32))
+        for button, sign, x in (("settings", "\ue713", WIDTH - 44), ("close", "\ue711", WIDTH - 19)):
+            glyph(d, (x * z, 18 * z), sign, 12 * z, FAINT, back)
+            hot[button] = tuple(int(v * k) for v in (x - 12, 6, x + 12, 32))
     if verdict and kind != "STOP" and flag is not None:     # mark this one as wrong
-        ink = (255, 196, 64) if flag else FAINT
-        glyph(d, ((WIDTH - 24) * z, 22 * z), "\ue7c1", 15 * z, ink, BG)
-        d.text(((WIDTH - 38) * z, 22 * z), "Marked wrong" if flag else "Wrong?", font=font("text", 11.5 * z), fill=ink, anchor="rm")
+        ink = (255, 196, 64) if flag else shade(FAINT, bright, .3)
+        glyph(d, ((WIDTH - 23) * z, 21 * z), "\ue7c1", 14 * z, ink, back)
+        d.text(((WIDTH - 36) * z, 21 * z), "Marked wrong" if flag else "Wrong?", font=font("text", 11.5 * z), fill=ink, anchor="rm")
         hot["flag"] = tuple(int(v * k) for v in (WIDTH - (130 if flag else 92), 6, WIDTH - 6, 40))
-    small_img = img.resize((W // 2, H // 2), Image.LANCZOS)
-    # see-through corners need the exact clear colour, not a blend with it
+    small = img.resize((W // 2, H // 2), Image.LANCZOS)
+    # the shape is cut out with hard edges: see-through needs the exact clear colour, not a blend with it
     mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, W - 1, H - 1), 14 * z, fill=255)
-    mask = mask.resize(small_img.size, Image.LANCZOS).point(lambda v: 255 if v > 127 else 0)
-    solid = Image.new("RGB", small_img.size, CLEAR)
-    solid.paste(small_img, mask=mask)
+    m = ImageDraw.Draw(mask)
+    m.rounded_rectangle((0, 0, W - 1, H - 1), 11 * z, fill=255)
+    for y in (0, H):
+        m.ellipse(((stub - 7) * z, y - 7 * z, (stub + 7) * z, y + 7 * z), fill=0)
+    mask = mask.resize(small.size, Image.LANCZOS).point(lambda v: 255 if v > 127 else 0)
+    solid = Image.new("RGB", small.size, CLEAR)
+    solid.paste(small, mask=mask)
     return solid, hot
 
 
@@ -117,10 +199,13 @@ class Window:
         self.root, self.settings, self.journeys, self.times, self.new_train = root, settings, journeys, times, new_train
         self.tickets, self.seen, self.only_wrong = tickets, None, False
         self.updates, self.table, self.finder = updates, table, finder
-        self.win = None
+        self.win, self.changes = None, news.Changelog()
 
-    def show(self):
+    def show(self, tab=None):
+        """tab: the one to open at."""
         if self.win and self.win.winfo_exists():
+            if tab:
+                self.book.select(self.tabs[tab])
             self.refresh()
             self.win.deiconify(); self.win.lift(); self.win.focus_force()
             return
@@ -166,7 +251,7 @@ class Window:
         glyph(d, (32, 32), "\ue7c0", 36, "white", self.HOT)
         self.badge = ImageTk.PhotoImage(badge, master=w)
         w.iconphoto(False, self.badge)
-        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Debug", "Settings", "Credits")}
+        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Debug", "Settings", "Changelog", "Credits")}
         for n, f in self.tabs.items():
             book.add(f, text=n)
         self.book = book
@@ -175,7 +260,10 @@ class Window:
         self._timings(self.tabs["Timings"])
         self._debug(self.tabs["Debug"])
         self._settings(self.tabs["Settings"])
+        self._changelog(self.tabs["Changelog"])
         self._credits(self.tabs["Credits"])
+        if tab:
+            book.select(self.tabs[tab])
         book.bind("<<NotebookTabChanged>>", lambda e: self.refresh())
         self.refresh()
         w.deiconify()
@@ -243,6 +331,9 @@ class Window:
             b.pack(side="left", padx=(0, 5))
             b.bind("<Button-1>", lambda e, v="" if text == "It was right" else text: self._mark(v))
             self.marks["" if text == "It was right" else text] = b
+        self.tell = self._button(marks, "Report it", self._report, True)
+        self.tell.config(font=system.ui("semi", 9), padx=9, pady=4)
+        self.tell.pack(side="right")
         self.picked = None
 
     def _fill_tickets(self):
@@ -320,6 +411,13 @@ class Window:
         if t and text != t["note"]:
             self.tickets.mark(self.picked, None if t["wrong"] or not text else "Something else", text)
 
+    def _report(self):
+        """Open the report page with this ticket filled in, and its picture ready to drag in."""
+        t = self.picked and self.tickets.get(self.picked)
+        got = news.report(t or None, t and t["shot"] and self.tickets.folder / t["shot"])
+        self.tell.config(text="Drag the picture in" if got else "Add a picture if you can")
+        self.tell.after(6000, lambda: self.tell.config(text="Report it"))
+
     def _open(self):
         f = self.picked and self.tickets.folder / f"{self.picked}.webp"
         if f and f.exists():
@@ -391,6 +489,7 @@ class Window:
         self.right.pack(side="left", ipady=6)
         self._button(low, "Save", self._rename, True).pack(side="left", padx=8)
         self._button(low, "Forget all corrections", lambda: self._names({})).pack(side="right")
+        self._button(low, "Still wrong? Send me a picture", news.report).pack(side="right", padx=8)
         self.right.bind("<Return>", lambda e: self._rename())
         self.calls.bind("<<TreeviewSelect>>", lambda e: self._pick())
         self.listed = None
@@ -431,6 +530,58 @@ class Window:
         c.Schedule.fix = names
         self.table.reset.set()                          # read it again with the right names
 
+    def _changelog(self, f):
+        top = tk.Frame(f, bg=self.CARD)
+        top.pack(fill="x", padx=18, pady=(14, 8))
+        tk.Label(top, text="What's changed", bg=self.CARD, fg=self.INK, font=system.ui("semi", 14)).pack(side="left")
+        self.source = tk.Label(top, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 9))
+        self.source.pack(side="left", padx=12, pady=(4, 0))
+        self._button(top, "Report a problem", news.report, True).pack(side="right")
+        self._button(top, "See it on GitHub", lambda: webbrowser.open(news.RELEASES)).pack(side="right", padx=8)
+        box = tk.Frame(f, bg=self.CARD)
+        box.pack(fill="both", expand=True, padx=(18, 14), pady=(0, 14))
+        t = self.log = tk.Text(box, bg=self.CARD, fg="#d3d8e4", font=system.ui("text", 11), relief="flat", bd=0, wrap="word",
+                               highlightthickness=0, cursor="arrow", spacing2=3, padx=0, width=10, height=10)
+        bar = ttk.Scrollbar(box, command=t.yview)
+        t.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        t.pack(side="left", fill="both", expand=True)
+        t.tag_configure("version", font=system.ui("semi", 17), foreground=self.INK, spacing1=18, spacing3=4)
+        t.tag_configure("date", font=system.ui("text", 10), foreground=self.SOFT)
+        t.tag_configure("yours", font=system.ui("semi", 10), foreground="#7fe0a3")
+        t.tag_configure("later", font=system.ui("semi", 10), foreground="#ffc861")
+        t.tag_configure("item", lmargin1=2, lmargin2=18, spacing1=3, spacing3=5, rmargin=40)
+        t.tag_configure("bold", font=system.ui("semi", 11), foreground=self.INK)
+        self.logged = None
+        self.changes.load()
+        self._changed()
+
+    def _changed(self):
+        """Write out the changelog, again whenever a newer copy has loaded."""
+        if not (self.win and self.win.winfo_exists()):
+            return
+        ch = self.changes
+        self.source.config(text="Getting the latest from GitHub..." if ch.busy else "Straight from GitHub" if ch.live
+                           else "Couldn't reach GitHub, so this is the one that came with your version")
+        if self.logged != ch.version:
+            self.logged = ch.version
+            t = self.log
+            t.config(state="normal")
+            t.delete("1.0", "end")
+            for version, date, items in ch.all:
+                t.insert("end", version, "version", f"   {date}", ("version", "date"))
+                mine, this = update.number(VERSION), update.number(version)
+                if this >= mine:
+                    t.insert("end", "   You have this one" if this == mine else "   Not on your PC yet: see Settings", ("version", "yours" if this == mine else "later"))
+                t.insert("end", "\n")
+                for item in items:
+                    t.insert("end", "\u2022  ", "item")
+                    for i, bit in enumerate(re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", item).split("**")):
+                        t.insert("end", bit, ("item", "bold") if i % 2 else "item")
+                    t.insert("end", "\n")
+            t.config(state="disabled")
+        self.log.after(500, self._changed)
+
     def _credits(self, f):
         mid = tk.Frame(f, bg=self.CARD)
         mid.place(relx=.5, rely=.46, anchor="center")
@@ -441,6 +592,12 @@ class Window:
         tk.Label(mid, text="Made by Kieranl29 Productions", bg=self.CARD, fg=self.INK, font=system.ui("semi", 18)).pack()
         tk.Label(mid, text=f"Ticket checker {VERSION}", bg=self.CARD, fg=self.SOFT, font=system.ui("text", 10)).pack(pady=(4, 16))
         self._button(mid, "kl29.co.uk", lambda: webbrowser.open("https://kl29.co.uk"), True).pack()
+        more = tk.Frame(mid, bg=self.CARD)
+        more.pack(pady=(10, 0))
+        self._button(more, "GitHub", lambda: webbrowser.open(news.HOME)).pack(side="left", padx=4)
+        self._button(more, "Report a problem", news.report).pack(side="left", padx=4)
+        tk.Label(mid, text="Found a mistake? Please add a picture. It's the quickest way for me to fix it.", bg=self.CARD,
+                 fg=self.SOFT, font=system.ui("text", 10)).pack(pady=(10, 0))
 
     def _settings(self, f):
         s = self.settings

@@ -1,0 +1,40 @@
+name: Something's wrong
+description: It read a ticket wrong, can't see something, or won't work. Pictures help the most.
+title: "Problem: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Please add a picture.** Seeing what you saw is by far the quickest way for me to fix it.
+
+        This page is public, so cover up the chat and other players' names first.
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: Click in the box, then drag your picture in or paste it. The whole game window is best, as a small crop can hide the cause.
+      placeholder: Drag or paste your pictures here
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      placeholder: It said the ticket was invalid, but it was fine because...
+    validations:
+      required: true
+  - type: textarea
+    id: read
+    attributes:
+      label: What did it say?
+      description: Filled in for you if you came from the Tickets tab.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: It's at the bottom of the Settings tab.
+  - type: dropdown
+    id: system
+    attributes:
+      label: What are you on?
+      options:
+        - Windows
+        - Mac

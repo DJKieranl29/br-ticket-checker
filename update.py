@@ -57,8 +57,14 @@ def number(tag):
     return tuple(int(n) for n in tag.lstrip("v").split(".")) if re.fullmatch(r"v?\d+(\.\d+)+", tag) else ()
 
 
-def say(text=None):
-    """Change the words on the .exe's starting window, or close it."""
+heard = None                                        # the starting window's say(), once it's up
+
+
+def say(text=None, part=None):
+    """Say what's happening on the starting window, or close the picture the .exe shows while it unpacks."""
+    if heard and text:
+        heard(text, part)
+        return
     try:
         import pyi_splash                               # only there inside the .exe
         pyi_splash.update_text(text) if text else pyi_splash.close()
@@ -124,13 +130,17 @@ class Release:
             if said != "Up to date":
                 self.log(said)
             return False
-        say(f"Downloading update {tag}...")
+        say(f"Downloading {tag}...", .15)
         try:
-            seen = hashlib.sha256()
+            seen, have = hashlib.sha256(), 0
             with self._open(self.found[0], 30) as r, open(self.new, "wb") as f:
                 while part := r.read(1 << 18):
                     seen.update(part)
                     f.write(part)
+                    have += len(part)
+                    if r.length is not None:            # what's still to come
+                        done = have / (have + r.length)
+                        say(f"Downloading {tag}... {done:.0%}", .15 + .6 * done)
         except OSError as e:
             self.log(f"couldn't download {tag}: {e}")
             self.new.unlink(missing_ok=True)
@@ -139,7 +149,7 @@ class Release:
             self.log(f"{tag} didn't download properly, kept {self.now}")
             self.new.unlink(missing_ok=True)
             return False
-        say("Checking the update works...")
+        say("Checking the update works...", .8)
         if not self.test(self.new):
             self.log(f"{tag} didn't work, kept {self.now}")
             self.skip.write_text(tag)
