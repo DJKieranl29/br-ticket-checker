@@ -689,7 +689,15 @@ def table_place(H, area):
 
 def find_schedule(img):
     """Look for the timetable anywhere on the screen, at any size. (left, right, bottom) or None."""
-    at = _find(img, 2, 0, 0, img.height)
+    W, H = img.size
+    # the whole screen, then parts of it, likeliest first: a Mac skips small writing in a big picture
+    at = None
+    for l, t, r, b in ((0, 0, 1, 1), (0, .6, .3, 1), (0, .3, .5, 1), (.5, .3, 1, 1), (0, 0, .5, .6), (.5, 0, 1, .6)):
+        x, y = int(l * W), int(t * H)
+        got = _find(img.crop((x, y, int(r * W), int(b * H))), 2, x, y, H)
+        at = max((f for f in (at, got) if f), key=lambda f: f[0], default=None)
+        if at and at[0]:
+            break
     if at is None:
         return None
     # then a closer look at just that part, as places are only rough in a big picture
