@@ -1,0 +1,57 @@
+# Tests the Mac version whenever it changes. Only ever uses a pretend game screen.
+name: Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: ["mac-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -q -r requirements.txt pyinstaller==6.22.3
+      - name: Hide the Dock
+        run: |
+          defaults write com.apple.dock autohide -bool true
+          defaults write com.apple.dock autohide-delay -float 1000
+          killall Dock; sleep 3
+      - name: The whole thing over a pretend game
+        run: python test_mac.py shots
+      - name: Reading
+        if: ${{ !cancelled() }}
+        run: python test_game.py
+      - name: Rules, timers, records, keys, updates
+        if: ${{ !cancelled() }}
+        run: |
+          for t in checker trip store keys update; do python test_$t.py > out.txt 2>&1 || bad=1; grep -E "^FAIL|Error|failed:" out.txt || true; if grep -q "^FAIL" out.txt; then bad=1; fi; done
+          exit ${bad:-0}
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: |
+          python -m PyInstaller --noconfirm --clean br-ticket-checker.spec 2>&1 | tail -5
+          "dist/Ticket checker.app/Contents/MacOS/ticket-checker" --selftest
+          codesign -dv "dist/Ticket checker.app" 2>&1 | head -8
+          du -sh "dist/Ticket checker.app"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots

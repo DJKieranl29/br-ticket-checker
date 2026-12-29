@@ -48,5 +48,25 @@ for rejecting in (False, True):
 pic = screen(ticket=False, message="Doors open").crop(trip.Watch.where(1920, 1080))
 ok("message at the top", trip.cue(trip.Watch.read(pic)) == trip.OPEN, trip.Watch.read(pic))
 ok("no ticket open", not c.ticket_prompt(screen(ticket=False)))
+# a timetable drawn somewhere else, at another size
+for size, x, low in ((1.3, 0, 0), (.7, 0, 0), (1.15, 60, 30)):
+    from PIL import Image
+    im = screen(ticket=False)
+    cut = im.crop((0, 860, 215, 1080))
+    im.paste((24, 27, 32), (0, 860, 215, 1080))
+    cut = cut.resize((round(cut.width * size), round(cut.height * size)), Image.LANCZOS)
+    im.paste(cut, (x, 1080 - low - cut.height))
+    lost, at = c.Schedule(), c.find_schedule(im)
+    lost.update(im)
+    s = c.Schedule()
+    good = at and s.update(im, c.table_area(1920, 1080, c.table_place(1080, at)))
+    ok(f"finds a timetable {size} times the size", good and s.complete and len(s.rows) == 5 and not lost.complete, at, s.seen, lost.seen)
+ok("no timetable to find", c.find_schedule(im.crop((960, 0, 1920, 1080))) is None)
+from panel import corrected
+c.Schedule.fix = corrected({}, {"Leaton"}, "Seaton Bay")
+s = c.Schedule()
+s.update(screen(ticket=False))
+c.Schedule.fix = {}
+ok("a corrected station name is used", "Seaton Bay" in s.ordered() and len(s.rows) == 5, s.ordered())
 print("failed:", bad)
 sys.exit(bad)

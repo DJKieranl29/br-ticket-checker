@@ -30,7 +30,8 @@ def save(path, data):
 class Settings:
     DEFAULTS = {"sound_valid": True, "sound_invalid": True, "boxes": True, "arrow": True, "pulse": True,
                 "colour": "Purple", "advice": True, "back": 30, "place": "Bottom right", "keys": True, "hint": True,
-                "guard": True, "sound_alarm": True, "updates": True}
+                "guard": True, "sound_alarm": True, "updates": True,
+                "table": [], "names": {}}          # where the timetable is and what stations are called, if corrected
     COLOURS = {"Purple": "#a020ff", "Pink": "#ff2bd6", "Cyan": "#00d5ff", "Lime": "#8dff00"}
     PLACES = ("Bottom right", "Top right")
     BACK = (15, 20, 30, 45, 60)
@@ -44,6 +45,10 @@ class Settings:
             self.data["colour"] = "Purple"
         if self.data["place"] not in self.PLACES:
             self.data["place"] = self.PLACES[0]
+        at = self.data["table"]
+        if at and not (len(at) == 3 and all(type(v) in (int, float) and -1 < v < 5 for v in at) and .05 < at[1] - at[0] < 1):
+            self.data["table"] = []
+        self.data["names"] = {k: v for k, v in self.data["names"].items() if v and isinstance(v, str)}
 
     def __getitem__(self, k):
         return self.data[k]

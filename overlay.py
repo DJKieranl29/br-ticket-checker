@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 import checker as c
+import debug
 import keys
 import panel
 import system
@@ -39,18 +40,21 @@ def note(line):
         f.write(time.strftime("%H:%M:%S ") + line + "\n")
 
 
-def frame(grab, box, *parts):
+def frame(grab, box, *parts, area=None):
     """A window-sized picture with only the parts we need filled in."""
     W, H = box[2] - box[0], box[3] - box[1]
     k = H / 1080
+    l, r, b = area or c.table_area(W, H)
     where = {
         "cards": (int(W * .12), int(H * .12), int(W * .88), int(H * .93)),
         "hint": (int(W / 2 - 190 * k), int(H - 80 * k), int(W / 2 + 190 * k), int(H - 42 * k)),
         "types": (int(W - 145 * k), int(H - 302 * k), W, H),
-        "schedule": (0, int(H - 334 * k), int(212 * k), H)}
+        "schedule": (max(0, int(l) - 2), max(0, int(b - 327 * (r - l) / 201)), min(W, int(r) + 3), min(H, int(b) + 3))}
     img = Image.new("RGB", (W, H))
     for p in parts:
         x0, y0, x1, y1 = where[p]
+        if x1 <= x0 or y1 <= y0:                    # dragged right off the game
+            continue
         img.paste(grab((box[0] + x0, box[1] + y0, box[0] + x1, box[1] + y1)), (x0, y0))
     return img
 
@@ -61,6 +65,8 @@ class Timetable(threading.Thread):
     def __init__(self, stop, reset):
         super().__init__(daemon=True)
         self.stop, self.reset, self.now, self.version = stop, reset, c.Schedule(), 0
+        self.box = None                             # the game, while it can be seen
+        self.find, self.missed = False, -99.0       # asked to look for the timetable; when that last failed
         self.busy = False                           # a ticket is being read right now
         self.marks = []                             # what to highlight, as boxes on the screen
         self.watch = None                           # follows the train between stations
@@ -70,22 +76,35 @@ class Timetable(threading.Thread):
         self.recent = []                            # last few tickets: [id, last time its button was up]
         self.alarm = None                           # the button to cover, while a ticket is open mid-guarding
 
+    def _find(self, grab, box):
+        time.sleep(.3)                              # let our own writing clear first
+        at = c.find_schedule(grab(box))
+        if at:
+            settings.set("table", c.table_place(box[3] - box[1], at))
+            self.reset.set()
+        else:
+            self.missed = time.monotonic()
+        self.find = False
+
     def run(self):
         grab, last = Grabber(), None
         while not self.stop.is_set():
             try:
-                box = roblox_box()
+                box = self.box = roblox_box()
+                if self.find and box:
+                    self._find(grab, box)
                 if self.reset.is_set():
                     self.reset.clear()
                     self.now, last = c.Schedule(), None
                     self.version += 1
-                img = frame(grab, box, "schedule") if box and not self.busy else None
+                area = c.table_area(box[2] - box[0], box[3] - box[1], settings["table"]) if box else None
+                img = frame(grab, box, "schedule", area=area) if box and not self.busy else None
                 # white writing only, so the view behind the box doesn't count as a change
-                text = np.asarray(img.crop((0, img.height * 2 // 3, img.width // 8, img.height)).convert("L")) > 165 \
+                text = np.asarray(img.crop([int(v) for v in (area[0], area[2] - 325 * (area[1] - area[0]) / 201, area[1], area[2])]).convert("L")) > 165 \
                     if img else None
                 if img and (last is None or last.shape != text.shape or (last != text).sum() > 25):
                     new = copy.deepcopy(self.now)
-                    last = text if new.update(img) else None
+                    last = text if new.update(img, area) else None
                     if (new.stops, new.complete) != (self.now.stops, self.now.complete):
                         self.version += 1
                     self.now = new
@@ -190,6 +209,8 @@ def worker(q, table, stop):
                 sched = table.now
                 state = "schedule complete" if sched.complete else (
                     "can't read every stop" if sched.fits else "scroll the schedule top to bottom")
+                if not sched.stops and sched.seen and not sched.seen["rows"]:
+                    state = "can't read the timetable. If it's open, click the cog, then Timetable"
                 line = table.watch.line if table.watch else None
                 if line and settings["advice"]:
                     q.put(("SOON" if line[2] else "IDLE", line[0], [("", line[1])], box, line[3]))
@@ -481,6 +502,7 @@ def main():
     face.pack(fill="both", expand=True)
 
     q, stop, reset = queue.Queue(), threading.Event(), threading.Event()
+    c.Schedule.fix = settings["names"]
     table = Timetable(stop, reset)
     table.journeys = Journeys()
     table.tickets = Tickets()
@@ -512,7 +534,8 @@ def main():
     again = []                                          # set to restart, which is when an update goes in
     updates = update.Checker(stop, lambda: settings["updates"], lambda: bool(system.playing()), lambda: again.append(1))
     updates.start()
-    window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates)
+    finder = debug.Debug(root, settings, table, Highlights.CLEAR)
+    window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates, table, finder)
     state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None}
 
     def under(e):
@@ -566,6 +589,7 @@ def main():
             system.place(hwnd, x, y, w, h)
             system.show(face, hwnd, pic, panel.CLEAR)
         marks.show([units(m) for m in table.marks], state["box"])
+        finder.tick()
         alarm.show(table.alarm and units(table.alarm), state["box"])
         root.after(15, tick)
 

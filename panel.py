@@ -5,6 +5,8 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
+import checker as c
+import debug
 import icons
 import system
 import update
@@ -98,14 +100,21 @@ def clock(s):
     return "" if s is None else f"{int(s) // 60}:{int(s) % 60:02d}"
 
 
+def corrected(names, reads, right):
+    """Station names already corrected, plus this one, for every way it has been read."""
+    names = {k: right if v in reads else v for k, v in names.items()}
+    names.update({c.norm(r): right for r in reads if c.norm(r) != c.norm(right)})
+    return {k: v for k, v in names.items() if k != c.norm(right)}
+
+
 class Window:
     """Journeys, timings and settings. An ordinary window, so it can sit on another monitor."""
     BG, CARD, INK, SOFT, HOT = "#14161c", "#1e212b", "#f4f6fa", "#a9b0c0", "#8a5cff"
 
-    def __init__(self, root, settings, journeys, times, new_train, tickets=None, updates=None):
+    def __init__(self, root, settings, journeys, times, new_train, tickets=None, updates=None, table=None, finder=None):
         self.root, self.settings, self.journeys, self.times, self.new_train = root, settings, journeys, times, new_train
         self.tickets, self.seen, self.only_wrong = tickets, None, False
-        self.updates = updates
+        self.updates, self.table, self.finder = updates, table, finder
         self.win = None
 
     def show(self):
@@ -155,13 +164,14 @@ class Window:
         glyph(d, (32, 32), "\ue7c0", 36, "white", self.HOT)
         self.badge = ImageTk.PhotoImage(badge, master=w)
         w.iconphoto(False, self.badge)
-        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Settings")}
+        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Timetable", "Settings")}
         for n, f in self.tabs.items():
             book.add(f, text=n)
         self.book = book
         self._tickets(self.tabs["Tickets"])
         self._journeys(self.tabs["Journeys"])
         self._timings(self.tabs["Timings"])
+        self._timetable(self.tabs["Timetable"])
         self._settings(self.tabs["Settings"])
         book.bind("<<NotebookTabChanged>>", lambda e: self.refresh())
         self.refresh()
@@ -341,6 +351,83 @@ class Window:
         box, self.guard = self._table(f, (("Station", 300, "w"), ("Usual time", 90, "e"), ("Fastest", 80, "e"),
                                           ("Slowest", 80, "e"), ("Timed", 60, "e")), 6)
         box.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+
+    def _button(self, parent, text, do, hot=False):
+        b = tk.Label(parent, text=text, bg=self.HOT if hot else "#343948", fg="white", font=system.ui("semi", 10),
+                     padx=14, pady=6, cursor="hand2")
+        b.bind("<Button-1>", lambda e: do())
+        return b
+
+    def _timetable(self, f):
+        """Is it reading the timetable, and what to do if not."""
+        def text(s):
+            l = tk.Label(f, text=s, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 10), anchor="w", justify="left", wraplength=900)
+            l.pack(fill="x", padx=18, pady=(0, 8))
+            return l
+        self._head(f, "Trouble reading the timetable?")
+        text("This shows a box over the game where it thinks the timetable is, and what it reads on each row. If the box is in the "
+             "wrong place, press Find it. If that doesn't work, drag the bar to move the box and the purple corner to resize it, "
+             "until its left, right and bottom edges match the timetable's.")
+        r = tk.Frame(f, bg=self.CARD)
+        r.pack(fill="x", padx=18, pady=(0, 6))
+
+        def go():
+            self.finder.show(not self.finder.on)
+            if self.finder.on:
+                self.win.iconify()                      # out of the way of the game
+        self.debug = self._button(r, "", go, True)
+        self.debug.pack(side="left")
+        self.state = tk.Label(r, bg=self.CARD, fg=self.INK, font=system.ui("text", 10), anchor="w")
+        self.state.pack(side="left", padx=14)
+        self._head(f, "Stops it has read")
+        text("Is a station's name wrong? Click it, type the right name and press Save. It will know that station from then on.")
+        low = tk.Frame(f, bg=self.CARD)
+        low.pack(side="bottom", fill="x", padx=18, pady=14)
+        box, self.calls = self._table(f, (("Time", 80, "w"), ("Station", 300, "w"), ("Also read as", 400, "w")), 9)
+        box.pack(fill="both", expand=True, padx=14)
+        self.right = tk.Entry(low, bg="#14161c", fg=self.INK, insertbackground=self.INK, relief="flat", font=system.ui("text", 11), width=34)
+        self.right.pack(side="left", ipady=6)
+        self._button(low, "Save", self._rename, True).pack(side="left", padx=8)
+        self._button(low, "Forget all corrections", lambda: self._names({})).pack(side="right")
+        self.right.bind("<Return>", lambda e: self._rename())
+        self.calls.bind("<<TreeviewSelect>>", lambda e: self._pick())
+        self.listed = None
+        self._calls()
+
+    def _calls(self):
+        """Keep the list and the state up to date while the window is open."""
+        if not (self.table and self.win and self.win.winfo_exists()):
+            return
+        said, colour = debug.verdict(self.table) if self.table.box else ("Waiting for Roblox", self.SOFT)
+        self.state.config(text=said, fg=colour)
+        self.debug.config(text="Hide it" if self.finder.on else "Show it over the game")
+        now = self.table.now
+        rows = [(t, now.rows[t].name, ", ".join(sorted(now.rows[t].reads - {now.rows[t].name}))) for t in now._times()]
+        if rows != self.listed:
+            keep, self.listed = self.calls.selection(), rows
+            self.calls.delete(*self.calls.get_children())
+            for t, name, also in rows:
+                self.calls.insert("", "end", iid=str(t), values=(f"{t // 60:02d}:{t % 60:02d}", name, also))
+            if keep and self.calls.exists(keep[0]):
+                self.calls.selection_set(keep[0])
+        self.calls.after(600, self._calls)
+
+    def _pick(self):
+        row = self.table.now.rows.get(int(self.calls.selection()[0])) if self.calls.selection() else None
+        if row:
+            self.right.delete(0, "end")
+            self.right.insert(0, row.name)
+
+    def _rename(self):
+        row = self.table.now.rows.get(int(self.calls.selection()[0])) if self.calls.selection() else None
+        name = " ".join(self.right.get().split())
+        if row and len(c.norm(name)) > 2:
+            self._names(corrected(self.settings["names"], row.reads | {row.name}, name))
+
+    def _names(self, names):
+        self.settings.set("names", names)
+        c.Schedule.fix = names
+        self.table.reset.set()                          # read it again with the right names
 
     def _settings(self, f):
         s = self.settings

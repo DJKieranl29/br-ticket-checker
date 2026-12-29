@@ -91,6 +91,11 @@ def shoot(name):
     subprocess.run(["screencapture", "-x", str(shots / f"{name}.png")])
 
 
+def debug_said(table):
+    import debug
+    return debug.verdict(table)
+
+
 def drive():
     try:
         ok("allowed to see the screen", not mac.problem(), mac.problem())
@@ -190,9 +195,32 @@ def drive():
         ok("the window opens", wait(lambda: windows[0].win and windows[0].win.winfo_viewable()))
         time.sleep(1.5)
         shoot("5-window")
-        overlay_root[0].after(0, lambda: windows[0].book.select(3))
+        overlay_root[0].after(0, lambda: windows[0].book.select(windows[0].tabs["Settings"]))
         time.sleep(1)
         shoot("6-settings")
+        overlay_root[0].after(0, lambda: windows[0].book.select(windows[0].tabs["Timetable"]))
+        time.sleep(1)
+        shoot("7-timetable")
+        # the timetable debugger: drag the box away with the real mouse, then have it find its own way back
+        finder = windows[0].finder
+        overlay_root[0].after(0, lambda: (windows[0].win.withdraw(), finder.show()))
+        ok("the debugger shows", wait(lambda: finder.last and finder.last[4], 15), finder.last)
+        time.sleep(1)
+        shoot("8-debugger")
+        n = mac.scale()
+        bar = finder.wins["bar"][0]
+        x, y = (bar.winfo_x() + 60) * n, (bar.winfo_y() + 55) * n
+        m.move(x, y); time.sleep(.2); m.button(True); time.sleep(.1)
+        for i in range(1, 6):
+            mac.CG.CGEventPost(CG.kCGHIDEventTap, CG.CGEventCreateMouseEvent(None, CG.kCGEventLeftMouseDragged, (x / n + 30 * i, y / n - 10 * i), 0))
+            time.sleep(.1)
+        m.button(False)
+        ok("dragging moves the box", wait(lambda: overlay.settings["table"], 4), overlay.settings["table"])
+        ok("and then it can't read", wait(lambda: not table.now.complete, 8))
+        shoot("9-moved")
+        overlay_root[0].after(0, finder.find)
+        ok("it finds the timetable again", wait(lambda: table.now.complete, 40), overlay.settings["table"], debug_said(table))
+        shoot("10-found")
         log = (tmp / "log.txt").read_text()
         ok("no errors", "Traceback" not in log, log[-3000:])
         print(log[:1500])
@@ -236,6 +264,6 @@ panel.Window, overlay.Timetable = keep_window, keep_table
 mac.APPS = ("Python", "python", "python3", "python3.13")
 scene(ticket=False)
 child = subprocess.Popen([sys.executable, __file__, "--game", str(tmp)])
-threading.Timer(200, lambda: (print("FAIL took too long", flush=True), child.kill(), os._exit(1))).start()
+threading.Timer(280, lambda: (print("FAIL took too long", flush=True), child.kill(), os._exit(1))).start()
 threading.Thread(target=drive, daemon=True).start()
 overlay.main()

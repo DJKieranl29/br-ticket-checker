@@ -673,6 +673,53 @@ def read_rules(img):
 
 
 # ---------- schedule (bottom left) ----------
+def table_area(W, H, place=()):
+    """(left, right, bottom) of the timetable in a window this size. `place` is your own correction, if any."""
+    if place:
+        return place[0] * H, place[1] * H, H - place[2] * H
+    k = H / 1080
+    return 8 * k, 209 * k, H - 7 * k
+
+
+def table_place(H, area):
+    """The other way round: how a correction is kept, so it still fits if the window changes size."""
+    l, r, b = area
+    return [round(v / H, 5) for v in (l, r, H - b)]
+
+
+def find_schedule(img):
+    """Look for the timetable anywhere on the screen, at any size. (left, right, bottom) or None."""
+    at = _find(img, 2, 0, 0, img.height)
+    if at is None:
+        return None
+    # then a closer look at just that part, as places are only rough in a big picture
+    l, r, b = at[1]
+    w = r - l
+    x, y = max(0, int(l - w * .15)), max(0, int(b - w * 1.75))
+    part = img.crop((x, y, min(img.width, int(r + w * .15)), min(img.height, int(b + w * .1))))
+    near = _find(part, max(2, min(4, round(600 / w))), x, y, img.height)
+    return next((f[1] for f in (near, at) if f and f[0]), None)     # no times means it's closed up
+
+
+def _find(img, scale, dx, dy, H):
+    """(how many times are listed, (left, right, bottom)) of the likeliest timetable, or None."""
+    lines, best = ocr(img, scale=scale, invert=True, gap=10 * H / 1080), None
+    for _, y, s, (l, t, r, b) in lines:
+        if not same(s, "Schedule", 80) or r - l < 30:
+            continue
+        k = (r - l) / 68                            # roughly: the times say exactly
+        times = [(x[3][2], x[1]) for x in lines if re.fullmatch(r"\d{2}[:.]\d{2}", x[2])
+                 and l + 125 * k < x[3][2] < l + 200 * k and y < x[1] < y + 330 * k]
+        if best and len(times) <= best[0]:
+            continue
+        if times:
+            k = (sorted(x for x, _ in times)[len(times) // 2] - l) / 160
+        # it sits at the bottom of the game, unless it's too far up for that
+        low = H - 7 * k if y + dy > H - 350 * k else dy + max([v for _, v in times] or [y]) + 20 * k
+        best = len(times), (dx + l - 36 * k, dx + l + 165 * k, low)
+    return best
+
+
 @dataclass
 class Stop:
     name: str
@@ -683,7 +730,10 @@ class Stop:
 class Schedule:
     """Remembers every stop seen: the list scrolls, and stops get crossed out."""
 
+    fix = {}                                # station names you've corrected: how it was read -> what it is
+
     def __init__(self):
+        self.seen = None                    # what the last look found, for the timetable debugger
         self.reset()
 
     def reset(self):
@@ -743,10 +793,19 @@ class Schedule:
                 a[y, x0:x1] = pick(a[y - 1, x0:x1], a[y + 1, x0:x1])
         return Image.fromarray(a.clip(0, 255).astype("uint8"))
 
-    def update(self, img):
-        W, H = img.size
-        k = H / 1080
-        g = ImageOps.grayscale(img.crop((int(8 * k), int(H - 332 * k), int(209 * k), int(H - 7 * k))))
+    @classmethod
+    def _right(cls, name):
+        """The name you've said this is, or the name as read."""
+        if not cls.fix:
+            return name
+        return cls.fix.get(norm(name)) or next((v for k, v in cls.fix.items() if same(k, name, 90)), name)
+
+    def update(self, img, area=None):
+        left, right, low = area or table_area(*img.size)
+        k = (right - left) / 201
+        up = int(low - 325 * k)
+        g = ImageOps.grayscale(img.crop((int(left), up, int(right), int(low))))
+        self.seen = {"head": False, "rows": [], "missed": []}
         plain = self._split(ocr(g, invert=True), k)
         head = next((l[1] for l in plain if same(l[2], "Schedule", 70) and l[0] < 60 * k), None)
         if head is None:
@@ -789,7 +848,7 @@ class Schedule:
                         and not same(s, "Terminate", 75):
                     s = " ".join(re.sub(r"[^A-Za-z'.&\- ]", "", s).split())
                     if len(norm(s)) > 2:
-                        yield s
+                        yield self._right(s)
 
         found = {}
         for t, y in times.items():
@@ -829,6 +888,8 @@ class Schedule:
         rows = sorted((y, t) for t, y in times.items())
         self.links |= {(a[1], b[1]) for a, b in zip(rows, rows[1:]) if b[0] - a[0] < 46 * k}
         self.fits = fits
+        self.seen = {"head": True, "rows": [(up + cut + y, t, self.rows[t].name if t in self.rows else "") for y, t in rows],
+                     "missed": [up + cut + y for y in missed]}
         big = [t for t, y in times.items() if self._dot(g, k, y) > 10 * k]
         self.current = big[0] if len(big) == 1 and big[0] in self.rows else None
         if fits and found:

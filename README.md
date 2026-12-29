@@ -14,7 +14,9 @@ A helper for guards in **British Railway** on Roblox. It reads the ticket on you
 
 ## Setup
 
-You need Windows 10 or 11 set to English (there is no Mac version). It was made and tested at 1920 x 1080. You don't need Python or anything else.
+You need Windows 10 or 11 set to English, or a [Mac](#setup-on-a-mac) with macOS 14 or later. It was made and tested at 1920 x 1080. You don't need Python or anything else.
+
+### Setup on Windows
 
 1. **[Download br-ticket-checker.exe](https://github.com/DJKieranl29/br-ticket-checker/releases/latest/download/br-ticket-checker.exe)** and put it somewhere you'll keep it, like your Desktop.
 2. **Double-click it.** Windows will probably say it "protected your PC". That's because the file isn't signed with a paid certificate, so Windows doesn't know who made it. If you're happy to run it, click **More info**, then **Run anyway**. If you aren't, don't: all the code is on this page, and you can [run it from the code](#running-it-from-the-code) instead.
@@ -24,6 +26,23 @@ You need Windows 10 or 11 set to English (there is no Mac version). It was made 
 Only download it from this page. If your antivirus blocks it, don't turn the antivirus off: run it from the code instead.
 
 To close it, click the **X** on the panel. To remove it, delete the exe and the `BR Ticket Checker` folder (see [Your files](#your-files)).
+
+### Setup on a Mac
+
+> [!NOTE]
+> **The Mac version is new and hasn't been tried in the real game yet.** It passes its tests on real Macs with a pretend game screen. If something doesn't work, [tell me here](https://github.com/DJKieranl29/br-ticket-checker/issues).
+
+1. **Download the right one.** Click the Apple menu, then **About This Mac**, to see which you have:
+   - Chip says Apple M1, M2 or later: **[br-ticket-checker-mac-apple.zip](https://github.com/DJKieranl29/br-ticket-checker/releases/latest/download/br-ticket-checker-mac-apple.zip)**
+   - Processor says Intel: **[br-ticket-checker-mac-intel.zip](https://github.com/DJKieranl29/br-ticket-checker/releases/latest/download/br-ticket-checker-mac-intel.zip)**
+2. **Unzip it** and drag **Ticket checker** into your Applications folder.
+3. **Open it.** macOS will say it can't check it, because it isn't signed with a paid certificate. If you're happy to run it, click **Done**, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. If you aren't, don't.
+4. **Allow what it asks for**, in System Settings > Privacy & Security:
+   - **Screen Recording** lets it read the game. It can't work without this.
+   - **Accessibility** and **Input Monitoring** are only for the Q and E keys. Leave them off to click the buttons yourself, and turn **Keys** off in Settings so it stops asking.
+5. **Close it and open it again**, then open British Railway. The panel appears at the bottom right of the game.
+
+There's no Dock icon while it runs. A Mac version doesn't install updates by itself: Settings tells you when there's a new one, and **Download** opens the page. After replacing the app, macOS may need you to allow it again. If it's already in one of those lists, remove it with the minus button first.
 
 ## Your first shift
 
@@ -72,6 +91,7 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 - **Tickets:** every ticket you've checked, with a picture, what was read and why it got its result. Mark mistakes and add notes here.
 - **Journeys:** your past journeys: where each train ran from and to, its stops, the tickets you checked and the points you earned. Points are read from the counter at the top right of the game, so keep it uncovered.
 - **Timings:** how long each run and stop takes.
+- **Timetable:** what it reads from the timetable, and how to [put it right](#if-it-cant-read-the-timetable).
 - **Settings:**
 
 | Setting | What it does |
@@ -103,6 +123,12 @@ Your settings, tickets, journeys, timings and logs are in one folder. To open it
 %LOCALAPPDATA%\BR Ticket Checker
 ```
 
+On a Mac, click **Go > Go to Folder** in Finder and paste this:
+
+```
+~/Library/Application Support/BR Ticket Checker
+```
+
 Updates never touch it. To use your own sounds, put a `valid.wav`, `invalid.wav` or `alarm.wav` in there.
 
 ## Privacy
@@ -111,9 +137,23 @@ It sends nothing about you anywhere. The only connection it makes is to GitHub, 
 
 It keeps a full picture of the game for each ticket in the `tickets` folder with [your files](#your-files), which can include the game's chat and other players' names. It keeps the last 500, plus any mistakes. Delete the `tickets` folder and `tickets.json` with the checker closed to clear them.
 
+## If it can't read the timetable
+
+1. Get on a train and open the **Schedule** box in the game.
+2. Click the cog, then **Timetable**, then **Show it over the game**. A box appears where it thinks the timetable is, with what it read beside each row. Green is good, amber or red isn't.
+3. If the box is in the wrong place, press **Find it**.
+4. If that doesn't work, move it yourself. Drag the bar to move the box and the purple corner to resize it, until its left, right and bottom edges match the timetable's. The empty part at the top is fine: a longer timetable fills it.
+5. Press **Done**. It remembers, even if you resize the game. **Put back** undoes it.
+
+If it's only getting a station's name wrong, click that station in the **Timetable** tab, type the right name and press **Save**.
+
+Still stuck? [Tell me here](https://github.com/DJKieranl29/br-ticket-checker/issues) with a screenshot of the box showing. Hide the chat and other players' names first.
+
 ## If something's wrong
 
 - **Nothing appears:** make sure the game is open and not covered by another window.
+- **"Needs your permission" (Mac):** allow Screen Recording as in the [Mac setup](#setup-on-a-mac), then close it and open it again.
+- **Q and E do nothing (Mac):** allow Accessibility and Input Monitoring, then close it and open it again.
 - **"Waiting for Roblox":** it can't see the game window.
 - **It can't read tickets:** use 1920 x 1080 and make sure Windows has English installed under Settings > Time & language.
 - **It thinks you're on another train:** press **New train** in Settings.
@@ -147,8 +187,8 @@ Your files are kept in that same folder.
 ## For developers
 
 - **To release a version:** change `version.py`, commit, then push a tag that matches, like `v1.0.1`. GitHub tests it, builds the exe and publishes it. Everyone using the exe then gets it automatically.
-- **The Windows-only parts** are in `win.py`. `mac.py` and `test_mac.py` are left over from a Mac version that is no longer built or supported.
+- **The parts that differ between computers** are in `win.py` and `mac.py`.
 - **To build the exe yourself:** `.venv\Scripts\pip install pyinstaller`, then `build.bat`.
 - It learns Fourthcard colours (`card_colours.json`) and station codes (`station_codes.json`) as you play. Delete either to start again.
 - When run from the code, your own files are ignored by git, and it won't update over program files you've edited.
-- Tests: `.venv\Scripts\python test_checker.py`, and the same for `test_trip.py`, `test_store.py`, `test_keys.py`, `test_update.py` and `test_game.py`, which reads a pretend game screen.
+- Tests: `.venv\Scripts\python test_checker.py`, and the same for `test_trip.py`, `test_store.py`, `test_keys.py`, `test_update.py` and `test_game.py`, which reads a pretend game screen. `test_mac.py` runs the whole thing on a Mac.
