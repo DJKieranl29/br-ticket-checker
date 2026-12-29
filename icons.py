@@ -1,0 +1,44 @@
+"""The panel's icons drawn by hand, for computers without Windows' icon font."""
+from math import cos, pi, sin
+
+
+def draw(d, at, sign, size, ink, back):
+    """Draw one centred on `at`. `size` is the font size it stands in for. `back` is the colour behind it."""
+    x, y = at
+    r = size / 2
+    p = lambda *v: [(x + v[i] * r, y + v[i + 1] * r) for i in range(0, len(v), 2)]
+    w = max(2, round(size / 9))
+
+    def line(*v, width=w):
+        pts = p(*v)
+        d.line(pts, fill=ink, width=width, joint="curve")
+        for px, py in (pts[0], pts[-1]):                    # round ends
+            d.ellipse((px - width / 2, py - width / 2, px + width / 2, py + width / 2), fill=ink)
+
+    if sign == "\ue73e":                                    # tick
+        line(-.8, .05, -.25, .6, .8, -.55)
+    elif sign == "\ue711":                                  # cross
+        line(-.65, -.65, .65, .65)
+        line(-.65, .65, .65, -.65)
+    elif sign == "\ue7ba":                                  # warning
+        line(0, -.85, .95, .8, -.95, .8, 0, -.85)
+        line(0, -.25, 0, .25)
+        line(0, .53, 0, .54)
+    elif sign == "\ue721":                                  # magnifying glass
+        d.ellipse(p(-.85, -.85) [0] + p(.4, .4)[0], outline=ink, width=w)
+        line(.3, .3, .85, .85)
+    elif sign == "\ue713":                                  # cog
+        for i in range(8):
+            a = i * pi / 4
+            line(.6 * cos(a), .6 * sin(a), .88 * cos(a), .88 * sin(a), width=max(2, round(size / 5)))
+        d.ellipse(p(-.68, -.68)[0] + p(.68, .68)[0], fill=ink)
+        d.ellipse(p(-.32, -.32)[0] + p(.32, .32)[0], fill=back)
+    elif sign == "\ue7c1":                                  # flag
+        line(-.6, -.85, -.6, .9)
+        line(-.6, -.75, .75, -.75, .4, -.3, .75, .15, -.6, .15)
+    else:                                                   # train
+        d.rounded_rectangle(p(-.65, -.9)[0] + p(.65, .55)[0], size * .16, outline=ink, width=w)
+        line(-.6, -.05, .6, -.05)
+        for side in (-.32, .32):
+            d.ellipse(p(side - .1, .14)[0] + p(side + .1, .34)[0], fill=ink)
+            line(side, .62, side * 2, .92)

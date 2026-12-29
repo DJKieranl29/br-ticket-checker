@@ -1,14 +1,11 @@
 """Always-on-top ticket verdict for British Railway on Roblox. Run start.bat."""
 import copy
-import ctypes
 import queue
 import threading
 import time
 import tkinter as tk
 import traceback
 from concurrent.futures import ThreadPoolExecutor
-import winsound
-from ctypes import wintypes
 
 import numpy as np
 from PIL import Image, ImageTk
@@ -16,29 +13,16 @@ from PIL import Image, ImageTk
 import checker as c
 import keys
 import panel
+import system
 import trip
 import update
 from paths import DATA, sound
 from store import Journeys, Settings, Tickets
-from grab import Grabber
-
-u = ctypes.windll.user32
-ctypes.windll.shcore.SetProcessDpiAwareness(2)
-u.FindWindowW.restype = u.GetForegroundWindow.restype = u.GetParent.restype = wintypes.HWND
-u.WindowFromPoint.restype, u.WindowFromPoint.argtypes = wintypes.HWND, [wintypes.POINT]
-u.GetAncestor.restype, u.GetAncestor.argtypes = wintypes.HWND, [wintypes.HWND, wintypes.UINT]
-u.IsIconic.argtypes = [wintypes.HWND]
-u.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
-u.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
-u.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
-u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
-u.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
-u.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+from system import Grabber, in_front, roblox_box
 
 settings = Settings()
 LOG = DATA / "log.txt"
 HINT = 7                                            # seconds on one ticket before a reminder of the keys
-OURS = set()                                        # our own windows that may sit over the game
 SOUNDS = {c.VALID: "valid.wav", c.INVALID: "invalid.wav", c.CHECK: "scan.wav"}
 
 
@@ -47,31 +31,7 @@ def beep(verdict):
         return
     f = sound(SOUNDS[verdict])
     if f.exists():
-        winsound.PlaySound(str(f), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-
-
-def roblox_box():
-    """Screen box of the Roblox window while it can be seen, even if you last clicked elsewhere."""
-    h = u.FindWindowW("WINDOWSCLIENT", "Roblox") or u.FindWindowW(None, "Roblox")
-    if not h or u.IsIconic(h):
-        return None
-    r, p = wintypes.RECT(), wintypes.POINT(0, 0)
-    u.GetClientRect(h, ctypes.byref(r))
-    u.ClientToScreen(h, ctypes.byref(p))
-    if r.right <= 600:
-        return None
-    if u.GetForegroundWindow() != h:
-        # the places we read from must be showing the game, not a window on top of it
-        for fx, fy in ((.53, .977), (.5, .4), (.35, .6), (.65, .6), (.05, .93), (.965, .95)):
-            at = wintypes.POINT(p.x + int(r.right * fx), p.y + int(r.bottom * fy))
-            if u.GetAncestor(u.WindowFromPoint(at), 2) not in OURS | {h}:
-                return None
-    return p.x, p.y, p.x + r.right, p.y + r.bottom
-
-
-def in_front():
-    h = u.FindWindowW("WINDOWSCLIENT", "Roblox")
-    return bool(h) and u.GetForegroundWindow() == h
+        system.play(f)
 
 
 def note(line):
@@ -205,7 +165,8 @@ def worker(q, table, stop):
             box = roblox_box()
             if not box:
                 table.marks, table.alarm = [], None
-                q.put(("IDLE", "Waiting for Roblox", [], None))
+                stuck = system.problem()
+                q.put(("SOON", "Needs your permission", [("", stuck)], None) if stuck else ("IDLE", "Waiting for Roblox", [], None))
                 time.sleep(.3)                      # alt-tabbed: the same ticket may still be open
                 continue
             x0, y0, x1, y1 = c.prompt_box(box[2] - box[0], box[3] - box[1])
@@ -390,7 +351,7 @@ def aim(marks, cur):
 
 class Highlights:
     """Boxes, and a line to them, on top of the game. Clicks pass straight through."""
-    CLEAR, EDGE = "#010203", 8
+    CLEAR, EDGE = system.clear("#010203"), 8
     PULSE, FROM = 1.8, 34                           # three quick shrinking pulses, from this far out
 
     def __init__(self, root, count=6):
@@ -403,20 +364,13 @@ class Highlights:
         w = tk.Toplevel(root)
         w.overrideredirect(True)
         w.geometry("10x10+-9000+-9000")
-        w.attributes("-topmost", True, "-transparentcolor", self.CLEAR, "-alpha", .75)
         cv = tk.Canvas(w, bg=self.CLEAR, highlightthickness=0)
         cv.pack(fill="both", expand=True)
-        w.update_idletasks()
-        h = u.GetParent(w.winfo_id()) or w.winfo_id()
-        # layered + see-through to the mouse + never takes focus + not in alt-tab
-        u.SetWindowLongW(h, -20, u.GetWindowLongW(h, -20) | 0x80000 | 0x20 | 0x08000000 | 0x80)
+        h = system.float_window(w, through=True, clear=self.CLEAR, alpha=.75)
         self._place(h, -9000, -9000, 10, 10)
         return cv, h
 
-    @staticmethod
-    def _place(h, x, y, w, ht):
-        """Straight through Windows: Tk resizes these but doesn't reliably move them."""
-        u.SetWindowPos(h, -1, x, y, w, ht, 0x0010 | 0x0200)     # topmost, without taking focus
+    _place = staticmethod(system.place)
 
     def show(self, marks, game=None):
         now, colour = time.perf_counter(), settings.COLOURS[settings["colour"]]
@@ -438,10 +392,9 @@ class Highlights:
                 cv.create_rectangle(1, 1, W - 2, H - 2, outline="white", width=2)
                 cv.create_rectangle(5, 5, W - 6, H - 6, outline=colour, width=6)
 
-        at = wintypes.POINT()
-        u.GetCursorPos(ctypes.byref(at))
-        on = marks and game and game[0] <= at.x < game[2] and game[1] <= at.y < game[3]
-        line = aim(marks, (at.x, at.y)) if on and settings["arrow"] else None
+        x, y = system.cursor()
+        on = marks and game and game[0] <= x < game[2] and game[1] <= y < game[3]
+        line = aim(marks, (x, y)) if on and settings["arrow"] else None
         if line != self.line_at:
             self.line_at = line
             cv, h = self.line
@@ -466,23 +419,16 @@ class Alarm:
         self.cover, self.cover_h = self._window(root, False)
         self.art = tk.Canvas(self.frame, bg=Highlights.CLEAR, highlightthickness=0)
         self.art.pack(fill="both", expand=True)
-        tk.Label(self.cover, text="GUARDING", bg="#d62830", fg="white", font=("Segoe UI Black", 12)).pack(fill="both", expand=True)
-        # leave the cover out of screen grabs, so the reader still sees the button underneath
-        u.SetWindowDisplayAffinity(self.cover_h, 0x11)
-        OURS.add(self.cover_h)
+        tk.Label(self.cover, text="GUARDING", bg="#d62830", fg="white", font=system.ui("black", 12)).pack(fill="both", expand=True)
 
     def _window(self, root, through):
         w = tk.Toplevel(root, bg=Highlights.CLEAR if through else "#d62830")
         w.overrideredirect(True)
         w.geometry("10x10+-9000+-9000")
-        w.attributes("-topmost", True)
-        if through:
-            w.attributes("-transparentcolor", Highlights.CLEAR, "-alpha", .9)
         w.pack_propagate(False)
-        w.update_idletasks()
-        h = u.GetParent(w.winfo_id()) or w.winfo_id()
-        # never takes focus, not in alt-tab; the banner also lets clicks through, the cover doesn't
-        u.SetWindowLongW(h, -20, u.GetWindowLongW(h, -20) | 0x08000000 | 0x80 | (0x80020 if through else 0))
+        # The banner lets clicks through, the cover doesn't. The cover is left out of screen grabs,
+        # so the reader still sees the button underneath.
+        h = system.float_window(w, True, Highlights.CLEAR, .9) if through else system.float_window(w, hidden=True)
         Highlights._place(h, -9000, -9000, 10, 10)
         return w, h
 
@@ -493,7 +439,7 @@ class Alarm:
                 self.on = self.lit = None
                 for h in (self.frame_h, self.cover_h):
                     Highlights._place(h, -9000, -9000, 10, 10)
-                winsound.PlaySound(None, winsound.SND_PURGE)
+                system.hush()
             return
         x0, y0, x1, y1 = game
         k = (y1 - y0) / 1080
@@ -501,11 +447,11 @@ class Alarm:
             self.since = now
             f = sound("alarm.wav")
             if settings["sound_alarm"] and f.exists():
-                winsound.PlaySound(str(f), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
+                system.play(f, loop=True)
             Highlights._place(self.frame_h, x0, y0, x1 - x0, y1 - y0)
         elif self.since and now - self.since > 8:       # long enough to get the message
             self.since = 0
-            winsound.PlaySound(None, winsound.SND_PURGE)
+            system.hush()
         if button != self.on and button:
             l, t, r, b = button
             Highlights._place(self.cover_h, l, t, r - l, b - t)
@@ -518,36 +464,29 @@ class Alarm:
             cv.create_rectangle(3, 3, W - 4, H + 9, outline=red, width=7)
             l, t, r, b = W / 2 - 430 * k, 128 * k, W / 2 + 430 * k, 262 * k
             cv.create_rectangle(l, t, r, b, fill=red, outline="white", width=4)
-            cv.create_text(W / 2, t + 48 * k, text="STOP! YOU'RE GUARDING", fill="white", font=("Segoe UI Black", -int(56 * k)))
-            cv.create_text(W / 2, t + 104 * k, text="Cancel the ticket and watch the doors", fill="white", font=("Segoe UI Semibold", -int(26 * k)))
+            cv.create_text(W / 2, t + 48 * k, text="STOP! YOU'RE GUARDING", fill="white", font=system.ui("black", -int(56 * k)))
+            cv.create_text(W / 2, t + 104 * k, text="Cancel the ticket and watch the doors", fill="white", font=system.ui("semi", -int(26 * k)))
 
 
 def main():
-    # short bursts of work: don't queue behind everything else on a busy PC
-    k32 = ctypes.windll.kernel32
-    k32.GetCurrentProcess.restype = wintypes.HANDLE
-    k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-    k32.SetPriorityClass(k32.GetCurrentProcess(), 0x8000)       # above normal
+    system.hurry()
     LOG.write_text("")
     root = tk.Tk()
     root.title("Ticket checker panel")
     root.overrideredirect(True)
     root.geometry("10x10+-9000+-9000")
-    clear = "#%02x%02x%02x" % panel.CLEAR
+    clear = system.clear("#%02x%02x%02x" % panel.CLEAR)
     root.configure(bg=clear)
-    root.attributes("-topmost", True, "-alpha", .96, "-transparentcolor", clear)
     face = tk.Label(root, bg=clear, bd=0, highlightthickness=0)
-    face.pack()
+    face.pack(fill="both", expand=True)
 
     q, stop, reset = queue.Queue(), threading.Event(), threading.Event()
     table = Timetable(stop, reset)
     table.journeys = Journeys()
     table.tickets = Tickets()
     times = trip.Times()
-    root.update_idletasks()
-    hwnd = u.GetParent(root.winfo_id()) or root.winfo_id()
-    # never take focus from the game, and stay out of alt-tab
-    u.SetWindowLongW(hwnd, -20, u.GetWindowLongW(hwnd, -20) | 0x08000000 | 0x80)
+    hwnd = system.float_window(root, clear=clear, alpha=.96)
+    system.ask(settings["keys"])
     table.start()
     table.watch = trip.Watch(table, stop, Grabber, roblox_box, note, times, table.journeys, lambda: settings["back"])
     about = [None]
@@ -571,27 +510,34 @@ def main():
         table.journeys.finish()
 
     again = []                                          # set to restart, which is when an update goes in
-    updates = update.Checker(stop, lambda: settings["updates"], lambda: bool(
-        u.FindWindowW("WINDOWSCLIENT", "Roblox") or u.FindWindowW(None, "Roblox")), lambda: again.append(1))
+    updates = update.Checker(stop, lambda: settings["updates"], lambda: bool(system.playing()), lambda: again.append(1))
     updates.start()
     window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates)
     state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None}
 
+    def under(e):
+        """What the mouse is over on the panel."""
+        x, y = e.x * system.scale(), e.y * system.scale()
+        return next((name for name, (l, t, r, b) in state["hot"].items() if l <= x <= r and t <= y <= b), None)
+
     def click(e):
-        for name, (l, t, r, b) in state["hot"].items():
-            if l <= e.x <= r and t <= e.y <= b:
-                if name == "flag":
-                    t = table.ticket and table.tickets.get(table.ticket)
-                    if t:
-                        table.tickets.mark(t["id"], "" if t["wrong"] else "Something else")
-                elif name == "settings":
-                    window.show()
-                else:
-                    root.destroy()
-                return
+        name = under(e)
+        if name == "flag":
+            t = table.ticket and table.tickets.get(table.ticket)
+            if t:
+                table.tickets.mark(t["id"], "" if t["wrong"] else "Something else")
+            system.back_to_game()
+        elif name == "settings":
+            window.show()
+        elif name:
+            root.destroy()
     face.bind("<Button-1>", click)
-    face.bind("<Motion>", lambda e: face.config(cursor="hand2" if any(
-        l <= e.x <= r and t <= e.y <= b for l, t, r, b in state["hot"].values()) else "arrow"))
+    face.bind("<Motion>", lambda e: face.config(cursor="hand2" if under(e) else "arrow"))
+
+    def units(box):
+        """From screen pixels to what Tk draws in: half as many on a Mac's Retina screen."""
+        n = system.scale()
+        return box if n == 1 else tuple(int(v / n) for v in box)
 
     def tick():
         if again:
@@ -608,19 +554,19 @@ def main():
         if item and item != state["last"]:
             state["last"] = item
             flag, (kind, title, why, box), part, place = item
-            state["box"] = box or state["box"]
+            state["box"] = units(box) if box else state["box"]
             x0, y0, x1, y1 = state["box"]
-            k = (y1 - y0) / 1080 if y1 > y0 else 1
-            pic, state["hot"] = panel.render(kind, title, [f"{a}: {b}" if a else b for a, b in why], part, k, flag=flag)
-            state["pic"] = ImageTk.PhotoImage(pic)  # keep it, or Tk shows nothing
-            face.config(image=state["pic"])
+            k, n = (y1 - y0) / 1080 if y1 > y0 else 1, system.scale()
+            pic, state["hot"] = panel.render(kind, title, [f"{a}: {b}" if a else b for a, b in why], part, k * n, flag=flag)
+            w, h = round(pic.width / n), round(pic.height / n)
             if place == "Top right":                # between the clock and the coins
-                x, y = x1 - int(236 * k) - pic.width, y0 + int(4 * k)
+                x, y = x1 - int(236 * k) - w, y0 + int(4 * k)
             else:                                   # beside the list of valid tickets, never over it
-                x, y = x1 - int(154 * k) - pic.width, y1 - int(8 * k) - pic.height
-            u.SetWindowPos(hwnd, -1, x, y, pic.width, pic.height, 0x0010 | 0x0200)
-        marks.show(table.marks, state["box"])
-        alarm.show(table.alarm, state["box"])
+                x, y = x1 - int(154 * k) - w, y1 - int(8 * k) - h
+            system.place(hwnd, x, y, w, h)
+            system.show(face, hwnd, pic, panel.CLEAR)
+        marks.show([units(m) for m in table.marks], state["box"])
+        alarm.show(table.alarm and units(table.alarm), state["box"])
         root.after(15, tick)
 
     tick()

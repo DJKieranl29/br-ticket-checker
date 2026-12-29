@@ -7,6 +7,7 @@ import ctypes
 import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -21,9 +22,13 @@ from paths import DATA, EXE
 from version import VERSION
 
 LATEST = "https://api.github.com/repos/DJKieranl29/br-ticket-checker/releases/latest"
-FILE = "br-ticket-checker.exe"
+PAGE = "https://github.com/DJKieranl29/br-ticket-checker/releases/latest"
+MAC = sys.platform == "darwin"
+FILE = "br-ticket-checker.exe" if not MAC else f"br-ticket-checker-mac-{'apple' if platform.machine() == 'arm64' else 'intel'}.zip"
+HIDE = 0 if MAC else 0x08000000                     # no black window flashing up on Windows
 NEEDS = "requirements.txt"
-QUIET = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "PYTHONUTF8": "1"}
+QUIET = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "PYTHONUTF8": "1",
+         "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def write_log(folder, text):
@@ -41,7 +46,7 @@ def fresh():
 
 def relaunch(how="--update"):
     """Start again, updating first unless that's just been done."""
-    if EXE:
+    if EXE and not MAC:
         ctypes.windll.kernel32.SetDllDirectoryW(None)
     subprocess.Popen([sys.executable] + ([] if EXE else [str(HERE / "start.py")]) + [how], cwd=DATA if EXE else HERE,
                      env=fresh())
@@ -63,6 +68,8 @@ def say(text=None):
 
 class Release:
     """Updates the .exe from the newest release."""
+    # A Mac forgets the permissions you gave an unsigned app when it changes, so there it only tells you.
+    auto = not MAC
 
     def __init__(self, exe=None, version=VERSION, data=DATA, latest=LATEST, test=None):
         self.exe, self.now, self.data, self.latest = Path(exe or sys.executable), version, Path(data), latest
@@ -105,6 +112,8 @@ class Release:
 
     def apply(self):
         """Swap this .exe for the newest one, once it's proved to work. True if it changed."""
+        if not self.auto:
+            return False
         for left in (self.old, self.new):
             try:
                 left.unlink(missing_ok=True)
@@ -152,12 +161,14 @@ class Release:
     @staticmethod
     def _test(exe):
         try:
-            return subprocess.run([str(exe), "--selftest"], env={**fresh(), "PYINSTALLER_SUPPRESS_SPLASH_SCREEN": "1"}, timeout=120, creationflags=0x08000000).returncode in (0, 3)
+            return subprocess.run([str(exe), "--selftest"], env={**fresh(), "PYINSTALLER_SUPPRESS_SPLASH_SCREEN": "1"}, timeout=120, creationflags=HIDE).returncode in (0, 3)
         except (OSError, subprocess.TimeoutExpired):
             return False
 
 
 class Updater:
+    auto = True
+
     def __init__(self, folder=HERE, python=None):
         self.folder = Path(folder)
         exe = Path(python or sys.executable)
@@ -168,7 +179,7 @@ class Updater:
         """(worked, output)"""
         try:
             r = subprocess.run(cmd, cwd=self.folder, env=QUIET, capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", timeout=wait, stdin=subprocess.DEVNULL, creationflags=0x08000000)
+                               errors="replace", timeout=wait, stdin=subprocess.DEVNULL, creationflags=HIDE)
             return r.returncode == 0, (r.stdout + r.stderr).strip()
         except (OSError, subprocess.TimeoutExpired) as e:
             return False, str(e)
@@ -256,7 +267,7 @@ class Checker(threading.Thread):
                 self.ready, self.said = self.updater.look()
                 checked = time.monotonic()
                 self.asked.clear()
-            if self.ready and self.on() and now - played > self.idle:
+            if self.ready and self.updater.auto and self.on() and now - played > self.idle:
                 self.restart()
                 return
             self.stop.wait(1)

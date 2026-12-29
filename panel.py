@@ -1,13 +1,14 @@
 """How the overlay looks: the small panel over the game, and the window behind its cog."""
-import ctypes
-import os
 import tkinter as tk
+import webbrowser
 from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
-F = "C:/Windows/Fonts/"
-FACES = {"bold": "segoeuib.ttf", "semi": "seguisb.ttf", "text": "segoeui.ttf", "icon": "segmdl2.ttf"}
+import icons
+import system
+import update
+
 CLEAR = (1, 2, 3)
 BG, EDGE, INK, SOFT, FAINT = (22, 24, 31), (58, 62, 76), (244, 246, 250), (176, 182, 196), (122, 128, 144)
 #        accent colour, icon
@@ -20,8 +21,16 @@ _fonts = {}
 def font(face, size):
     key = face, int(size)
     if key not in _fonts:
-        _fonts[key] = ImageFont.truetype(F + FACES[face], int(size))
+        path, index = system.FACES[face]
+        _fonts[key] = ImageFont.truetype(path, int(size), index=index)
     return _fonts[key]
+
+
+def glyph(d, at, sign, size, ink, back):
+    if "icon" in system.FACES:
+        d.text(at, sign, font=font("icon", size), fill=ink, anchor="mm")
+    else:
+        icons.draw(d, at, sign, size, ink, back)
 
 
 def wrap(text, f, width):
@@ -52,7 +61,7 @@ def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None):
     d.rounded_rectangle((0, 0, W - 1, H - 1), 14 * z, fill=BG, outline=accent if verdict else EDGE, width=max(2, int(1.5 * z)))
     mid = (H - (8 * z if part is not None else 0)) / 2
     d.ellipse((16 * z, mid - 20 * z, 56 * z, mid + 20 * z), fill=accent)
-    d.text((36 * z, mid), icon, font=font("icon", 19 * z), fill=INK, anchor="mm")
+    glyph(d, (36 * z, mid), icon, 19 * z, INK, accent)
     y = mid - (hh * len(heads) + bh * len(body)) / 2
     for line in heads:
         d.text((72 * z, y + hh / 2), line, font=big, fill=INK, anchor="lm")
@@ -68,11 +77,11 @@ def render(kind, title, lines, part=None, k=1.0, buttons=True, flag=None):
     hot = {}
     if buttons and not verdict:
         for name, sign, x in (("settings", "\ue713", WIDTH - 46), ("close", "\ue711", WIDTH - 21)):
-            d.text((x * z, 19 * z), sign, font=font("icon", 12 * z), fill=FAINT, anchor="mm")
+            glyph(d, (x * z, 19 * z), sign, 12 * z, FAINT, BG)
             hot[name] = tuple(int(v * k) for v in (x - 12, 6, x + 12, 32))
     if verdict and kind != "STOP" and flag is not None:     # mark this one as wrong
         ink = (255, 196, 64) if flag else FAINT
-        d.text(((WIDTH - 24) * z, 22 * z), "\ue7c1", font=font("icon", 15 * z), fill=ink, anchor="mm")
+        glyph(d, ((WIDTH - 24) * z, 22 * z), "\ue7c1", 15 * z, ink, BG)
         d.text(((WIDTH - 38) * z, 22 * z), "Marked wrong" if flag else "Wrong?", font=font("text", 11.5 * z), fill=ink, anchor="rm")
         hot["flag"] = tuple(int(v * k) for v in (WIDTH - (130 if flag else 92), 6, WIDTH - 6, 40))
     small_img = img.resize((W // 2, H // 2), Image.LANCZOS)
@@ -113,15 +122,15 @@ class Window:
         st = ttk.Style(w)
         st.theme_use("clam")
         st.configure("TNotebook", background=self.BG, borderwidth=0, tabmargins=(14, 12, 14, 0))
-        st.configure("TNotebook.Tab", background=self.BG, foreground=self.SOFT, font=("Segoe UI Semibold", 11),
+        st.configure("TNotebook.Tab", background=self.BG, foreground=self.SOFT, font=system.ui("semi", 11),
                      padding=(16, 8), borderwidth=0)
         st.map("TNotebook.Tab", background=[("selected", self.CARD)], foreground=[("selected", self.INK)])
         st.layout("TNotebook.Tab", [("Notebook.tab", {"sticky": "nswe", "children": [
             ("Notebook.padding", {"sticky": "nswe", "children": [("Notebook.label", {"sticky": ""})]})]})])
         for n, back in (("Treeview", self.CARD), ("Treeview.Heading", self.CARD)):
             st.configure(n, background=back, fieldbackground=back, foreground=self.INK, borderwidth=0,
-                         relief="flat", font=("Segoe UI", 10), rowheight=30)
-        st.configure("Treeview.Heading", foreground=self.SOFT, font=("Segoe UI Semibold", 9), padding=(6, 6))
+                         relief="flat", font=system.ui("text", 10), rowheight=30)
+        st.configure("Treeview.Heading", foreground=self.SOFT, font=system.ui("semi", 9), padding=(6, 6))
         st.map("Treeview.Heading", background=[("active", self.CARD)])
         st.map("Treeview", background=[("selected", "#39305c")], foreground=[("selected", self.INK)])
         st.configure("Vertical.TScrollbar", background="#343948", troughcolor=self.CARD, borderwidth=0, arrowcolor=self.SOFT)
@@ -139,12 +148,11 @@ class Window:
         book = ttk.Notebook(w)
         book.pack(fill="both", expand=True, padx=8, pady=(0, 10))
         w.update_idletasks()
-        dark, bar = ctypes.c_int(1), ctypes.windll.user32.GetAncestor(ctypes.c_void_p(w.winfo_id()), 2)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(bar), 20, ctypes.byref(dark), 4)   # dark title bar
+        system.dark_bar(w)
         badge = Image.new("RGBA", (64, 64))
         d = ImageDraw.Draw(badge)
         d.ellipse((0, 0, 63, 63), fill=self.HOT)
-        d.text((32, 32), "\ue7c0", font=font("icon", 36), fill="white", anchor="mm")
+        glyph(d, (32, 32), "\ue7c0", 36, "white", self.HOT)
         self.badge = ImageTk.PhotoImage(badge, master=w)
         w.iconphoto(False, self.badge)
         self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Settings")}
@@ -173,16 +181,16 @@ class Window:
         return f, t
 
     def _head(self, parent, text):
-        l = tk.Label(parent, text=text, bg=self.CARD, fg=self.INK, font=("Segoe UI Semibold", 12), anchor="w")
+        l = tk.Label(parent, text=text, bg=self.CARD, fg=self.INK, font=system.ui("semi", 12), anchor="w")
         l.pack(fill="x", padx=18, pady=(16, 4))
         return l
 
     def _tickets(self, f):
         top = tk.Frame(f, bg=self.CARD)
         top.pack(fill="x", padx=18, pady=(14, 4))
-        self.count = tk.Label(top, bg=self.CARD, fg=self.INK, font=("Segoe UI Semibold", 12), anchor="w")
+        self.count = tk.Label(top, bg=self.CARD, fg=self.INK, font=system.ui("semi", 12), anchor="w")
         self.count.pack(side="left")
-        self.filter = tk.Label(top, font=("Segoe UI Semibold", 9), padx=12, pady=4, cursor="hand2")
+        self.filter = tk.Label(top, font=system.ui("semi", 9), padx=12, pady=4, cursor="hand2")
         self.filter.pack(side="right")
 
         def flip(e):
@@ -204,21 +212,21 @@ class Window:
         self.shot.bind("<Button-1>", lambda e: self._open())
         side = tk.Frame(low, bg=self.CARD)
         side.pack(side="left", fill="both", expand=True, padx=(16, 0))
-        self.about = tk.Label(side, bg=self.CARD, fg=self.SOFT, font=("Segoe UI", 9), justify="left", anchor="nw", wraplength=420)
+        self.about = tk.Label(side, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 9), justify="left", anchor="nw", wraplength=420)
         self.about.pack(fill="x")
         row = tk.Frame(side, bg=self.CARD)
         row.pack(side="bottom", fill="x")
-        self.note = tk.Entry(row, bg="#14161c", fg=self.INK, insertbackground=self.INK, relief="flat", font=("Segoe UI", 10))
+        self.note = tk.Entry(row, bg="#14161c", fg=self.INK, insertbackground=self.INK, relief="flat", font=system.ui("text", 10))
         self.note.pack(fill="x", ipady=6)
         for ev in ("<Return>", "<FocusOut>"):
             self.note.bind(ev, lambda e: self._note())
         tk.Label(side, text="What did it get wrong? (saves by itself)", bg=self.CARD, fg=self.SOFT,
-                 font=("Segoe UI", 9), anchor="w").pack(side="bottom", fill="x", pady=(8, 2))
+                 font=system.ui("text", 9), anchor="w").pack(side="bottom", fill="x", pady=(8, 2))
         marks = tk.Frame(side, bg=self.CARD)
         marks.pack(side="bottom", fill="x", pady=(8, 0))
         self.marks = {}
         for text in ("It was right", *(self.tickets.WRONG if self.tickets else ())):
-            b = tk.Label(marks, text=text, font=("Segoe UI Semibold", 9), padx=9, pady=4, cursor="hand2")
+            b = tk.Label(marks, text=text, font=system.ui("semi", 9), padx=9, pady=4, cursor="hand2")
             b.pack(side="left", padx=(0, 5))
             b.bind("<Button-1>", lambda e, v="" if text == "It was right" else text: self._mark(v))
             self.marks["" if text == "It was right" else text] = b
@@ -302,7 +310,7 @@ class Window:
     def _open(self):
         f = self.picked and self.tickets.folder / f"{self.picked}.webp"
         if f and f.exists():
-            os.startfile(f)
+            system.open_file(f)
 
     def _watch(self):
         """Add new tickets while the window is open, but not while a note is being typed."""
@@ -340,11 +348,11 @@ class Window:
         def row(text):
             r = tk.Frame(f, bg=self.CARD)
             r.pack(fill="x", padx=18, pady=3)
-            tk.Label(r, text=text, bg=self.CARD, fg=self.INK, font=("Segoe UI", 10), anchor="w").pack(side="left")
+            tk.Label(r, text=text, bg=self.CARD, fg=self.INK, font=system.ui("text", 10), anchor="w").pack(side="left")
             return r
 
         def switch(key, text):
-            b = tk.Label(row(text), width=6, font=("Segoe UI Semibold", 9), pady=4, cursor="hand2")
+            b = tk.Label(row(text), width=6, font=system.ui("semi", 9), pady=4, cursor="hand2")
 
             def paint():
                 b.config(text="On" if s[key] else "Off", bg=self.HOT if s[key] else "#343948",
@@ -360,7 +368,7 @@ class Window:
                 for v, b in made:
                     b.config(bg=self.HOT if s[key] == v else "#343948", fg="white" if s[key] == v else self.SOFT)
             for v in reversed(options):
-                b = tk.Label(r, text=say(v), font=("Segoe UI Semibold", 9), padx=10, pady=4, cursor="hand2")
+                b = tk.Label(r, text=say(v), font=system.ui("semi", 9), padx=10, pady=4, cursor="hand2")
                 b.bind("<Button-1>", lambda e, v=v: (s.set(key, v), paint()))
                 b.pack(side="right", padx=(4, 0))
                 made.append((v, b))
@@ -382,23 +390,25 @@ class Window:
         switch("guard", "Stop me checking tickets while guarding")
         switch("sound_alarm", "Alarm sound if I try")
         choice("back", "Be back at the doors this long before arriving", s.BACK, lambda v: f"{v}s")
-        b = tk.Label(row("Changed to a different service?"), text="New train", font=("Segoe UI Semibold", 9),
+        b = tk.Label(row("Changed to a different service?"), text="New train", font=system.ui("semi", 9),
                      bg="#343948", fg=self.INK, padx=12, pady=4, cursor="hand2")
         b.bind("<Button-1>", lambda e: (self.new_train(), b.config(text="Done"), b.after(1200, lambda: b.config(text="New train"))))
         b.pack(side="right")
         if not self.updates:
             return
         self._head(f, "Updates")
-        switch("updates", "Update by itself, when it starts or once Roblox is closed")
+        auto = self.updates.updater.auto
+        switch("updates", "Update by itself, when it starts or once Roblox is closed" if auto else "Look for updates")
         r = row("")
-        say, go = r.winfo_children()[0], tk.Label(r, font=("Segoe UI Semibold", 9), padx=12, pady=4, cursor="hand2")
+        say, go = r.winfo_children()[0], tk.Label(r, font=system.ui("semi", 9), padx=12, pady=4, cursor="hand2")
         go.pack(side="right")
-        go.bind("<Button-1>", lambda e: self.updates.restart() if self.updates.ready else self.updates.asked.set())
+        go.bind("<Button-1>", lambda e: self.updates.asked.set() if not self.updates.ready
+                else self.updates.restart() if auto else webbrowser.open(update.PAGE))
 
         def paint():
             up = self.updates
             say.config(text=f"Version {up.version or '...'}" + (f". {up.said}" if up.said else ""), fg=self.SOFT)
-            go.config(text="Update now" if up.ready else "Check now", bg=self.HOT if up.ready else "#343948", fg="white" if up.ready else self.INK)
+            go.config(text=("Update now" if auto else "Download") if up.ready else "Check now", bg=self.HOT if up.ready else "#343948", fg="white" if up.ready else self.INK)
             say.after(500, paint)
         paint()
 

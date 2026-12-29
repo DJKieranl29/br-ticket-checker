@@ -2,19 +2,14 @@
 
 It never decides anything: it only looks at which buttons are there when you press a key.
 """
-import ctypes
 import threading
 import time
 import traceback
-from ctypes import wintypes
 
 from PIL import Image
 
 import checker as c
-
-Q, E = 0x51, 0x45
-HELD = (0x01, 0x02, 0x11, 0x12, 0x5B, 0x5C)         # mouse buttons, Ctrl, Alt, Windows
-u = ctypes.windll.user32
+from system import E, HELD, Q, Mouse, held
 
 
 def target(labels, key, guarding=False, invalid=False):
@@ -61,28 +56,13 @@ def hint(verdict, none, rejecting):
     return "E accepts, Q cancels"
 
 
-class Mouse:
-    def pos(self):
-        p = wintypes.POINT()
-        u.GetCursorPos(ctypes.byref(p))
-        return p.x, p.y
-
-    def move(self, x, y):
-        u.SetCursorPos(x, y)
-        u.mouse_event(1, 1, 0, 0, 0)                # a nudge each way, so the game sees it arrive
-        u.mouse_event(1, -1, 0, 0, 0)
-
-    def button(self, down):
-        u.mouse_event(2 if down else 4, 0, 0, 0, 0)
-
-
 class Keys(threading.Thread):
-    def __init__(self, stop, grabber, game_box, in_front, on, note, mouse=None, held=None, guarding=lambda: False,
+    def __init__(self, stop, grabber, game_box, in_front, on, note, mouse=None, down=None, guarding=lambda: False,
                  invalid=lambda: False, refused=lambda: None):
         super().__init__(daemon=True)
         self.stop, self.grabber, self.game_box, self.in_front, self.on, self.note = stop, grabber, game_box, in_front, on, note
         self.mouse = mouse or Mouse()
-        self.held = held or (lambda k: bool(u.GetAsyncKeyState(k) & 0x8000))
+        self.held = down or held
         self.last, self.guarding = 0.0, guarding
         self.invalid, self.refused = invalid, refused       # refused: told when E would have accepted an invalid ticket
 
