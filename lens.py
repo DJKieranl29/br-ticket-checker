@@ -1,0 +1,123 @@
+"""Sees the game as if everything were in its usual place, at its usual size.
+
+The readers all expect the standard layout. When you've drawn a box round something because yours is different,
+this takes the picture from there and resizes it, and turns places found in it back into places on the screen."""
+from PIL import Image
+
+import checker as c
+
+PARTS = ("ticket", "types", "buttons", "message", "points")
+areas = {}                  # what you've drawn: part -> [x, y, width, height], in window heights from its usual corner
+
+
+def usual(part, W, H):
+    """Where a part normally is: left, top, right, bottom. A ticket can be anywhere, so only its width counts."""
+    k = H / 1080
+    return {"ticket": (W / 2 - 149.5 * k, H / 2 - 189 * k, W / 2 + 149.5 * k, H / 2 + 189 * k),
+            "types": (W - 143 * k, H - 157 * k, W - 7 * k, H - 7 * k),
+            "buttons": (W / 2 - 126 * k, H - 41 * k, W / 2 + 125 * k, H - 7 * k),
+            "message": (W / 2 - 89 * k, 28 * k, W / 2 + 89 * k, 103 * k),
+            "points": (W - 228 * k, 12 * k, W - 126 * k, 56 * k)}[part]
+
+
+def _corner(part, W, H):
+    """What a part stays beside when the window changes size."""
+    return W if part in ("types", "points") else W / 2, H if part in ("types", "buttons") else H / 2 if part == "ticket" else 0
+
+
+def keep(part, W, H, rect):
+    """How a drawn box is stored."""
+    x, y = _corner(part, W, H)
+    l, t, r, b = rect
+    return [round(v / H, 5) for v in (l - x, t - y, r - l, b - t)]
+
+
+def drawn(part, W, H):
+    """The box you drew, or None."""
+    at = areas.get(part)
+    if not at:
+        return None
+    x, y = _corner(part, W, H)
+    l, t = x + at[0] * H, y + at[1] * H
+    return l, t, l + at[2] * H, t + at[3] * H
+
+
+def fit(part, W, H):
+    """(size, x, y): a place in the standard layout, times size, plus x and y, is where it really is."""
+    d = drawn(part, W, H)
+    if d is None:
+        return 1, 0, 0
+    u = usual(part, W, H)
+    if part == "ticket":                                # it can be dragged about, so allow for its size and nothing else
+        s = (d[2] - d[0]) / (u[2] - u[0])
+        return s, W / 2 * (1 - s), H / 2 * (1 - s)
+    if part == "points":                                # as wide as the number is long, so go by its height
+        s = (d[3] - d[1]) / (u[3] - u[1])
+    else:
+        s = (d[2] - d[0]) / (u[2] - u[0])
+    mid = lambda r, i: (r[i] + r[i + 2]) / 2
+    x = d[2] - s * u[2] if part in ("types", "points") else mid(d, 0) - s * mid(u, 0)
+    y = d[3] - s * u[3] if part == "types" else d[1] - s * u[1] if part == "message" else mid(d, 1) - s * mid(u, 1)
+    return s, x, y
+
+
+def back(part, W, H, rect):
+    """Where a box found in the standard layout really is, inside the window."""
+    s, x, y = fit(part, W, H)
+    l, t, r, b = rect
+    return int(l * s + x), int(t * s + y), int(r * s + x), int(b * s + y)
+
+
+def see(grab, box, part, rect):
+    """A picture of one box of the standard layout, taken from where it really is."""
+    x0, y0, x1, y1 = box
+    if part not in areas:
+        l, t, r, b = rect
+        return grab((x0 + l, y0 + t, x0 + r, y0 + b))
+    W, H = x1 - x0, y1 - y0
+    l, t, r, b = back(part, W, H, rect)
+    size = max(1, rect[2] - rect[0]), max(1, rect[3] - rect[1])
+    a = max(0, l), max(0, t), min(W, r), min(H, b)      # never look outside the game
+    if a[2] - a[0] < 2 or a[3] - a[1] < 2:
+        return Image.new("RGB", size)
+    pic = grab((x0 + a[0], y0 + a[1], x0 + a[2], y0 + a[3]))
+    if a != (l, t, r, b):
+        whole_ = Image.new("RGB", (r - l, b - t))
+        whole_.paste(pic, (a[0] - l, a[1] - t))
+        pic = whole_
+    return pic.resize(size, Image.LANCZOS) if pic.size != size else pic
+
+
+def _places(W, H):
+    k = H / 1080
+    return {"cards": ("ticket", (int(W * .12), int(H * .12), int(W * .88), int(H * .93))),
+            "types": ("types", (int(W - 145 * k), int(H - 302 * k), W, H)),
+            "hint": ("buttons", (int(W / 2 - 190 * k), int(H - 80 * k), int(W / 2 + 190 * k), int(H - 42 * k))),
+            "prompt": ("buttons", c.prompt_box(W, H))}
+
+
+def frame(grab, box, *parts, area=None):
+    """A window-sized picture with only the parts we need filled in."""
+    W, H = box[2] - box[0], box[3] - box[1]
+    img = Image.new("RGB", (W, H))
+    for p in parts:
+        if p == "schedule":
+            l, r, b = area or c.table_area(W, H)
+            x0, y0, x1, y1 = max(0, int(l) - 2), max(0, int(b - 327 * (r - l) / 201)), min(W, int(r) + 3), min(H, int(b) + 3)
+            if x1 > x0 and y1 > y0:                     # not dragged right off the game
+                img.paste(grab((box[0] + x0, box[1] + y0, box[0] + x1, box[1] + y1)), (x0, y0))
+            continue
+        part, rect = _places(W, H)[p]
+        img.paste(see(grab, box, part, rect), rect[:2])
+    return img
+
+
+def whole(grab, box):
+    """Everything needed to read a ticket. One grab when nothing has moved, as each one waits its turn with Windows."""
+    if not any(p in areas for p in ("ticket", "types", "buttons")):
+        return grab(box)
+    W, H = box[2] - box[0], box[3] - box[1]
+    img = see(grab, box, "ticket", (0, 0, W, H))
+    for part, rect in list(_places(W, H).values())[1:]:
+        img.paste(see(grab, box, part, rect), rect[:2])
+    return img

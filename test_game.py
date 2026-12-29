@@ -68,5 +68,47 @@ s = c.Schedule()
 s.update(screen(ticket=False))
 c.Schedule.fix = {}
 ok("a corrected station name is used", "Seaton Bay" in s.ordered() and len(s.rows) == 5, s.ordered())
+# parts drawn at another size, put right by drawing a box round each
+import debug
+import lens
+
+
+class Kept:
+    def set(self, k, v):
+        setattr(self, k, v)
+
+
+def bent(size):
+    """The pretend game with its ticket, types and buttons resized, and roughly drawn boxes round them."""
+    flat, im = screen(), Image.new("RGB", (1920, 1080), (24, 27, 32))
+    drawn = {}
+    for part, (l, t, r, b), at, mark in (
+            ("ticket", (1005, 540, 1323, 938), (820, 300), (10, 10, 308, 388)),
+            ("types", (1775, 920, 1915, 1076), (1900 - round(140 * size), 1060 - round(156 * size)), (2, 3, 137, 153)),
+            ("buttons", (770, 1010, 1150, 1078), (960 - round(190 * size), 1070 - round(68 * size)), (64, 29, 315, 63))):
+        cut = flat.crop((l, t, r, b))
+        im.paste(cut.resize((round(cut.width * size), round(cut.height * size)), Image.LANCZOS), at)
+        drawn[part] = tuple(at[i % 2] + v * size + (3, -2, -3, 2)[i] for i, v in enumerate(mark))
+    return im, drawn
+
+
+for size in (1.25, .8):
+    im, drawn = bent(size)
+    lens.areas = {}
+    before = c.is_prompt(lens.see(im.crop, (0, 0, 1920, 1080), "buttons", c.prompt_box(1920, 1080)))
+    for part, rect in drawn.items():
+        debug.settle(part, rect, im.crop, (0, 0, 1920, 1080), Kept())
+    said = {p: debug.check(p, im.crop, (0, 0, 1920, 1080)) for p in drawn}
+    ok(f"boxes drawn round things {size} times the size", all(v[1] == debug.GOOD for v in said.values()), said, lens.areas)
+    img = lens.whole(im.crop, (0, 0, 1920, 1080))
+    t, r, _ = c.read_quick(img, c.find_cards(img), {})
+    got = c.check(t, r, sched) if t else (None, [])
+    ok("  and the ticket is judged right", got[0] == c.INVALID and got[1][0][0] == "To", got, t)
+    spot = lens.back("ticket", 1920, 1080, c.spots(got[1], t, c.find_cards(img), img.size)[0]) if got[1] else ()
+    ok("  pointing at the right place", spot and abs(spot[0] - (820 + 162 * size)) < 14 and abs(spot[1] - (300 + 60 * size)) < 14, spot)
+    hit = [b for p, *_, b in [("Q", debug.check("buttons", im.crop, (0, 0, 1920, 1080))[2][0])]][0]
+    x = 960 + (867 - 960) * size
+    ok("  and the buttons are where they really are", hit[0] < x < hit[2], hit, x)
+lens.areas = {}
 print("failed:", bad)
 sys.exit(bad)

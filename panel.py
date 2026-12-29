@@ -166,14 +166,14 @@ class Window:
         glyph(d, (32, 32), "\ue7c0", 36, "white", self.HOT)
         self.badge = ImageTk.PhotoImage(badge, master=w)
         w.iconphoto(False, self.badge)
-        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Timetable", "Settings", "Credits")}
+        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Debug", "Settings", "Credits")}
         for n, f in self.tabs.items():
             book.add(f, text=n)
         self.book = book
         self._tickets(self.tabs["Tickets"])
         self._journeys(self.tabs["Journeys"])
         self._timings(self.tabs["Timings"])
-        self._timetable(self.tabs["Timetable"])
+        self._debug(self.tabs["Debug"])
         self._settings(self.tabs["Settings"])
         self._credits(self.tabs["Credits"])
         book.bind("<<NotebookTabChanged>>", lambda e: self.refresh())
@@ -361,16 +361,15 @@ class Window:
         b.bind("<Button-1>", lambda e: do())
         return b
 
-    def _timetable(self, f):
-        """Is it reading the timetable, and what to do if not."""
+    def _debug(self, f):
+        """Is it reading everything, and what to do if not."""
         def text(s):
             l = tk.Label(f, text=s, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 10), anchor="w", justify="left", wraplength=900)
             l.pack(fill="x", padx=18, pady=(0, 8))
             return l
-        self._head(f, "Trouble reading the timetable?")
-        text("This shows a box over the game where it thinks the timetable is, and what it reads on each row. If the box is in the "
-             "wrong place, press Find it. If that doesn't work, drag the bar to move the box and the purple corner to resize it, "
-             "until its left, right and bottom edges match the timetable's.")
+        self._head(f, "Is it reading something wrong, or not at all?")
+        text("This shows where it's looking, over the game, and what it reads there. Pick the timetable, ticket, valid types, buttons, "
+             "message or points. If one is wrong, press Draw it and draw a box round the real thing. It remembers from then on.")
         r = tk.Frame(f, bg=self.CARD)
         r.pack(fill="x", padx=18, pady=(0, 6))
 
@@ -382,7 +381,7 @@ class Window:
         self.debug.pack(side="left")
         self.state = tk.Label(r, bg=self.CARD, fg=self.INK, font=system.ui("text", 10), anchor="w")
         self.state.pack(side="left", padx=14)
-        self._head(f, "Stops it has read")
+        self._head(f, "Timetable stops it has read")
         text("Is a station's name wrong? Click it, type the right name and press Save. It will know that station from then on.")
         low = tk.Frame(f, bg=self.CARD)
         low.pack(side="bottom", fill="x", padx=18, pady=14)

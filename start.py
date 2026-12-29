@@ -24,7 +24,13 @@ def selftest():
         return 3
     im = Image.new("L", (300, 60), 255)
     ImageDraw.Draw(im).text((20, 15), "Off-Peak Return", font=panel.font("text", 26), fill=0)
-    return 0 if c.same(" ".join(l[2] for l in c.ocr(im)), "Off-Peak Return", 80) else 1
+    for _ in range(3):                                      # a reader that has only just started can miss
+        said = " ".join(l[2] for l in c.ocr(im))
+        if c.same(said, "Off-Peak Return", 80):
+            return 0
+        if sys.stdout:                                      # there isn't one in the Windows exe
+            print(f"read {said!r} instead", flush=True)
+    return 1
 
 
 def main():

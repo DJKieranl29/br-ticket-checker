@@ -8,15 +8,16 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from PIL import Image, ImageTk
 
 import checker as c
 import debug
 import keys
+import lens
 import panel
 import system
 import trip
 import update
+from lens import frame
 from paths import DATA, sound
 from store import Journeys, Settings, Tickets
 from system import Grabber, in_front, roblox_box
@@ -40,23 +41,11 @@ def note(line):
         f.write(time.strftime("%H:%M:%S ") + line + "\n")
 
 
-def frame(grab, box, *parts, area=None):
-    """A window-sized picture with only the parts we need filled in."""
-    W, H = box[2] - box[0], box[3] - box[1]
-    k = H / 1080
-    l, r, b = area or c.table_area(W, H)
-    where = {
-        "cards": (int(W * .12), int(H * .12), int(W * .88), int(H * .93)),
-        "hint": (int(W / 2 - 190 * k), int(H - 80 * k), int(W / 2 + 190 * k), int(H - 42 * k)),
-        "types": (int(W - 145 * k), int(H - 302 * k), W, H),
-        "schedule": (max(0, int(l) - 2), max(0, int(b - 327 * (r - l) / 201)), min(W, int(r) + 3), min(H, int(b) + 3))}
-    img = Image.new("RGB", (W, H))
-    for p in parts:
-        x0, y0, x1, y1 = where[p]
-        if x1 <= x0 or y1 <= y0:                    # dragged right off the game
-            continue
-        img.paste(grab((box[0] + x0, box[1] + y0, box[0] + x1, box[1] + y1)), (x0, y0))
-    return img
+def pointers(why, t, boxes, size, box):
+    """Where on the screen to point, for what's wrong."""
+    part = "buttons" if why and why[0][0] == "No ticket" else "ticket"
+    return [(box[0] + l, box[1] + tp, box[0] + r, box[1] + b)
+            for l, tp, r, b in (lens.back(part, *size, s) for s in c.spots(why, t, boxes, size))]
 
 
 class Timetable(threading.Thread):
@@ -66,6 +55,7 @@ class Timetable(threading.Thread):
         super().__init__(daemon=True)
         self.stop, self.reset, self.now, self.version = stop, reset, c.Schedule(), 0
         self.box = None                             # the game, while it can be seen
+        self.extra = None                           # the debugger's share of the work
         self.find, self.missed = False, -99.0       # asked to look for the timetable; when that last failed
         self.busy = False                           # a ticket is being read right now
         self.marks = []                             # what to highlight, as boxes on the screen
@@ -91,6 +81,8 @@ class Timetable(threading.Thread):
         while not self.stop.is_set():
             try:
                 box = self.box = roblox_box()
+                if box and self.extra:
+                    self.extra(grab, box)
                 if self.find and box:
                     self._find(grab, box)
                 if self.reset.is_set():
@@ -189,7 +181,7 @@ def worker(q, table, stop):
                 time.sleep(.3)                      # alt-tabbed: the same ticket may still be open
                 continue
             x0, y0, x1, y1 = c.prompt_box(box[2] - box[0], box[3] - box[1])
-            button = grab((box[0] + x0, box[1] + y0, box[0] + x1, box[1] + y1))
+            button = lens.see(grab, box, "buttons", (x0, y0, x1, y1))
             if not c.is_prompt(button):
                 table.marks, table.alarm = [], None
                 # Still the same ticket if its cards haven't gone, or the button only blinked.
@@ -210,7 +202,7 @@ def worker(q, table, stop):
                 state = "schedule complete" if sched.complete else (
                     "can't read every stop" if sched.fits else "scroll the schedule top to bottom")
                 if not sched.stops and sched.seen and not sched.seen["rows"]:
-                    state = "can't read the timetable. If it's open, click the cog, then Timetable"
+                    state = "can't read the timetable. If it's open, click the cog, then Debug"
                 line = table.watch.line if table.watch else None
                 if line and settings["advice"]:
                     q.put(("SOON" if line[2] else "IDLE", line[0], [("", line[1])], box, line[3]))
@@ -228,9 +220,11 @@ def worker(q, table, stop):
             if table.watch and table.watch.blocking and settings["guard"]:
                 table.marks, table.busy, gone = [], False, None
                 if table.alarm is None:
-                    x, y, x2, y2 = keys.where(box[2] - box[0], box[3] - box[1])
-                    b = keys.button_box(grab((box[0] + x, box[1] + y, box[0] + x2, box[1] + y2)))
-                    table.alarm = b and (box[0] + x + b[0], box[1] + y + b[1], box[0] + x + b[2], box[1] + y + b[3]) or ()
+                    size = box[2] - box[0], box[3] - box[1]
+                    at = keys.where(*size)
+                    b = keys.button_box(lens.see(grab, box, "buttons", at))
+                    b = b and lens.back("buttons", *size, (at[0] + b[0], at[1] + b[1], at[0] + b[2], at[1] + b[3]))
+                    table.alarm = b and (box[0] + b[0], box[1] + b[1], box[0] + b[2], box[1] + b[3]) or ()
                 q.put(("STOP", "NOT NOW!", [("", "You're guarding. Cancel this ticket."), ("", table.watch.blocking)], box))
                 if not locked:
                     opened = done = result = None
@@ -244,16 +238,15 @@ def worker(q, table, stop):
             now = time.perf_counter()
             opened, gone = opened or now, None
             table.busy = not done and now - opened < 2
-            img = grab(box)                         # one grab: each one waits its turn with Windows
+            img = lens.whole(grab, box)
             boxes = c.find_cards(img)
             sig, version = signature(img, boxes), table.version
             if locked:
                 late = locked == "missing" and len(boxes) > len(near)       # the Fourthcard turned up after all
                 if not late and not new_passenger(boxes, sig, near, done[1]):
                     # keep the highlights on the cards if they're dragged; stop once an error is picked
-                    table.marks = [] if c.is_rejecting(button) and not picked[1] == "No ticket" else [
-                        (box[0] + l, box[1] + tp, box[0] + r, box[1] + b)
-                        for l, tp, r, b in c.spots(picked[2], picked[0], boxes, img.size)]
+                    table.marks = [] if c.is_rejecting(button) and not picked[1] == "No ticket" else pointers(
+                        picked[2], picked[0], boxes, img.size, box)
                     hinted = remind(q, result, since, hinted, button, table.nudge)
                     time.sleep(.06)
                     continue
@@ -339,8 +332,7 @@ def worker(q, table, stop):
                 fix = False
                 locked = "missing" if missing else "final"
                 picked = (t, why[0][0] if why else "", why if verdict == c.INVALID else [])
-                table.marks = [(box[0] + l, box[1] + tp, box[0] + r, box[1] + b)
-                               for l, tp, r, b in c.spots(picked[2], t, boxes, img.size)]
+                table.marks = pointers(picked[2], t, boxes, img.size, box)
             line = f"{verdict} | {t} | {why} | allowed={rules.allowed} blocked={rules.blocked} first_area={rules.first_area}"
             if t and t.raw and ("advance" in t.kind.lower() or verdict == c.CHECK):
                 line += f" | text: {t.raw}"
@@ -503,6 +495,7 @@ def main():
 
     q, stop, reset = queue.Queue(), threading.Event(), threading.Event()
     c.Schedule.fix = settings["names"]
+    lens.areas = settings["areas"]
     table = Timetable(stop, reset)
     table.journeys = Journeys()
     table.tickets = Tickets()

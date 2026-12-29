@@ -91,7 +91,7 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 - **Tickets:** every ticket you've checked, with a picture, what was read and why it got its result. Mark mistakes and add notes here.
 - **Journeys:** your past journeys: where each train ran from and to, its stops, the tickets you checked and the points you earned. Points are read from the counter at the top right of the game, so keep it uncovered.
 - **Timings:** how long each run and stop takes.
-- **Timetable:** what it reads from the timetable, and how to [put it right](#if-it-cant-read-the-timetable).
+- **Debug:** see what it reads, and [put it right](#if-it-reads-something-wrong).
 - **Credits:** who made it.
 - **Settings:**
 
@@ -138,15 +138,18 @@ It sends nothing about you anywhere. The only connection it makes is to GitHub, 
 
 It keeps a full picture of the game for each ticket in the `tickets` folder with [your files](#your-files), which can include the game's chat and other players' names. It keeps the last 500, plus any mistakes. Delete the `tickets` folder and `tickets.json` with the checker closed to clear them.
 
-## If it can't read the timetable
+## If it reads something wrong
 
-1. Get on a train and open the **Schedule** box in the game.
-2. Click the cog, then **Timetable**, then **Show it over the game**. A box appears where it thinks the timetable is, with what it read beside each row. Green is good, amber or red isn't.
-3. If the box is in the wrong place, press **Find it**.
-4. If that doesn't work, move it yourself. Drag the bar to move the box and the purple corner to resize it, until its left, right and bottom edges match the timetable's. The empty part at the top is fine: a longer timetable fills it.
-5. Press **Done**. It remembers, even if you resize the game. **Put back** undoes it.
+You can show it where things are on your screen.
 
-If it's only getting a station's name wrong, click that station in the **Timetable** tab, type the right name and press **Save**.
+1. Click the cog, then **Debug**, then **Show it over the game**.
+2. Pick what to check: **Timetable**, **Ticket**, **Valid types**, **Buttons**, **Message** or **Points**. It shows where it's looking and what it reads there. Green is good, amber or red isn't. The thing has to be on screen, so open a ticket to check the ticket or the buttons.
+3. If it's wrong, press **Draw it** and drag a box round the real thing, right to its edges. Right-click if you change your mind.
+4. Press **Done**. It remembers, even if you resize the game. **Put back** undoes the one you're on.
+
+For the timetable you can also press **Find it** to have it look for itself, drag the bar to move the box, or drag the purple corner to resize it. The empty part at the top is fine: a longer timetable fills it.
+
+If it's only getting a station's name wrong, click that station in the **Debug** tab, type the right name and press **Save**.
 
 Still stuck? [Tell me here](https://github.com/DJKieranl29/br-ticket-checker/issues) with a screenshot of the box showing. Hide the chat and other players' names first.
 
@@ -156,7 +159,7 @@ Still stuck? [Tell me here](https://github.com/DJKieranl29/br-ticket-checker/iss
 - **"Needs your permission" (Mac):** allow Screen Recording as in the [Mac setup](#setup-on-a-mac), then close it and open it again.
 - **Q and E do nothing (Mac):** allow Accessibility and Input Monitoring, then close it and open it again.
 - **"Waiting for Roblox":** it can't see the game window.
-- **It can't read tickets:** use 1920 x 1080 and make sure Windows has English installed under Settings > Time & language.
+- **It can't read tickets:** [show it where they are](#if-it-reads-something-wrong). If that doesn't help, use 1920 x 1080 and make sure Windows has English installed under Settings > Time & language.
 - **It thinks you're on another train:** press **New train** in Settings.
 - **"Already open":** it's running, so look at the bottom right of the game. If you can't see it, end `br-ticket-checker.exe` in Task Manager.
 - **Reader error:** `log.txt` in [your files](#your-files) says what happened.

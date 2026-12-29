@@ -9,6 +9,7 @@ import traceback
 from PIL import Image
 
 import checker as c
+import lens
 from system import E, HELD, Q, Mouse, held
 
 
@@ -72,7 +73,7 @@ class Keys(threading.Thread):
         if not box:
             return None
         W, H = box[2] - box[0], box[3] - box[1]
-        look = lambda b: grab((box[0] + b[0], box[1] + b[1], box[0] + b[2], box[1] + b[3]))
+        look = lambda b: lens.see(grab, box, "buttons", b)
         if not c.is_prompt(look(c.prompt_box(W, H))):
             return None
         at = where(W, H)
@@ -85,8 +86,9 @@ class Keys(threading.Thread):
         if not hit or not self.in_front():
             return None
         text, (l, t, r, b) = hit
+        l, t, r, b = lens.back("buttons", W, H, (at[0] + l, at[1] + t, at[0] + r, at[1] + b))
         back = self.mouse.pos()
-        self.mouse.move(int(box[0] + at[0] + (l + r) / 2), int(box[1] + at[1] + (t + b) / 2))
+        self.mouse.move(int(box[0] + (l + r) / 2), int(box[1] + (t + b) / 2))
         time.sleep(.04)
         self.mouse.button(True)
         try:

@@ -198,7 +198,7 @@ def drive():
         overlay_root[0].after(0, lambda: windows[0].book.select(windows[0].tabs["Settings"]))
         time.sleep(1)
         shoot("6-settings")
-        overlay_root[0].after(0, lambda: windows[0].book.select(windows[0].tabs["Timetable"]))
+        overlay_root[0].after(0, lambda: windows[0].book.select(windows[0].tabs["Debug"]))
         time.sleep(1)
         shoot("7-timetable")
         # the timetable debugger: drag the box away with the real mouse, then have it find its own way back
@@ -221,6 +221,26 @@ def drive():
         overlay_root[0].after(0, finder.find)
         ok("it finds the timetable again", wait(lambda: table.now.complete, 40), overlay.settings["table"], debug_said(table))
         shoot("10-found")
+        # draw round the points with the real mouse
+        overlay_root[0].after(0, lambda: finder.pick("points"))
+        ok("reads another part", wait(lambda: finder.look, 15), finder.look)
+        overlay_root[0].after(0, finder.draw)
+        time.sleep(1)
+        shoot("11-drawing")
+        box = mac.roblox_box()
+        k = (box[3] - box[1]) / 1080
+        a, b = [((box[0] + x * k) / n, (box[1] + y * k) / n) for x, y in ((1500, 12), (1602, 56))]
+        m.move(a[0] * n, a[1] * n); time.sleep(.2); m.button(True); time.sleep(.1)
+        for i in range(1, 6):
+            at = a[0] + (b[0] - a[0]) * i / 5, a[1] + (b[1] - a[1]) * i / 5
+            mac.CG.CGEventPost(CG.kCGHIDEventTap, CG.CGEventCreateMouseEvent(None, CG.kCGEventLeftMouseDragged, at, 0))
+            time.sleep(.1)
+        m.button(False)
+        ok("a drawn box is kept", wait(lambda: "points" in overlay.settings["areas"], 6), overlay.settings["areas"])
+        u = overlay.settings["areas"].get("points", [0, 0, 0, 0])
+        ok("and in the right place", abs(u[0] * 1080 + 1920 - 1500) < 6 and abs(u[2] * 1080 - 102) < 6, u)
+        time.sleep(2)
+        shoot("12-drawn")
         log = (tmp / "log.txt").read_text()
         ok("no errors", "Traceback" not in log, log[-3000:])
         print(log[:1500])
@@ -264,6 +284,6 @@ panel.Window, overlay.Timetable = keep_window, keep_table
 mac.APPS = ("Python", "python", "python3", "python3.13")
 scene(ticket=False)
 child = subprocess.Popen([sys.executable, __file__, "--game", str(tmp)])
-threading.Timer(280, lambda: (print("FAIL took too long", flush=True), child.kill(), os._exit(1))).start()
+threading.Timer(330, lambda: (print("FAIL took too long", flush=True), child.kill(), os._exit(1))).start()
 threading.Thread(target=drive, daemon=True).start()
 overlay.main()

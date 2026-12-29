@@ -1,4 +1,4 @@
-**New:** if it can't read your timetable, you can now see where it's looking and put it right. Click the cog, then **Timetable**, then **Show it over the game**. [How it works](https://github.com/DJKieranl29/br-ticket-checker#if-it-cant-read-the-timetable). The Mac version is back too, and there's a Credits tab.
+**New:** if it reads something wrong, you can draw a box round the real thing on your screen: the timetable, ticket, valid types, buttons, message or points. Click the cog, then **Debug**. [How it works](https://github.com/DJKieranl29/br-ticket-checker#if-it-reads-something-wrong).
 
 **Windows:** download `br-ticket-checker.exe` below and double-click it. It needs Windows 10 or 11, set to English. Already have it? It updates itself.
 

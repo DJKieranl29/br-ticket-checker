@@ -16,6 +16,7 @@ from PIL import ImageOps
 from rapidfuzz import fuzz
 
 import checker as c
+import lens
 from paths import DATA as HERE
 from store import load, save
 
@@ -297,13 +298,17 @@ class Watch(threading.Thread):
         k = H / 1080
         return int(W / 2 - 87 * k), int(30 * k), int(W / 2 + 87 * k), int(100 * k)
 
+    @staticmethod
+    def score_at(W, H):
+        k = H / 1080
+        return int(W - 225 * k), int(14 * k), int(W - 129 * k), int(54 * k)
+
     def _points(self, grab, box, now):
         """Read the points counter, top right, every couple of seconds. Two readings must agree."""
         if not self.trip.journeys or now - self.scored < 2:
             return
         self.scored = now
-        k = (box[3] - box[1]) / 1080
-        n = points(grab((int(box[2] - 225 * k), int(box[1] + 14 * k), int(box[2] - 129 * k), int(box[1] + 54 * k))))
+        n = points(lens.see(grab, box, "points", self.score_at(box[2] - box[0], box[3] - box[1])))
         if n is not None and n == self.score:
             self.trip.journeys.score(n)
         self.score = n
@@ -315,8 +320,7 @@ class Watch(threading.Thread):
         if new:
             self.told = None
         w, k = box[2] - box[0], (box[3] - box[1]) / 1080
-        x = box[0] + w / 2
-        pic = grab((int(x - 87 * k), int(box[1] + 30 * k), int(x + 87 * k), int(box[1] + 230 * k)))
+        pic = lens.see(grab, box, "message", (int(w / 2 - 87 * k), int(30 * k), int(w / 2 + 87 * k), int(230 * k)))
         lines = c.ocr(ImageOps.expand(ImageOps.grayscale(pic), 12, 40), scale=2, invert=True)
         said = reasons(" ".join(l[2] for l in lines))
         if self.told is None or len("".join(said[1])) > len("".join(self.told[1])):
@@ -337,8 +341,7 @@ class Watch(threading.Thread):
             try:
                 box = self.game_box()
                 if box:
-                    x0, y0, x1, y1 = self.where(box[2] - box[0], box[3] - box[1])
-                    pic = grab((box[0] + x0, box[1] + y0, box[0] + x1, box[1] + y1))
+                    pic = lens.see(grab, box, "message", self.where(box[2] - box[0], box[3] - box[1]))
                     # Compare shades, not brightness: an open ticket dims the message too.
                     grey = np.asarray(pic.convert("L")).astype(int)
                     if last is None or last.shape != grey.shape or (abs(grey - last) > 20).sum() > 20:
