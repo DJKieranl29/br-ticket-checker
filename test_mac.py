@@ -56,6 +56,7 @@ shots.mkdir(exist_ok=True)
 import Quartz as CG
 
 import checker as c
+import debug
 import keys
 import mac
 import overlay
@@ -92,7 +93,6 @@ def shoot(name):
 
 
 def debug_said(table):
-    import debug
     return debug.verdict(table)
 
 
@@ -236,9 +236,9 @@ def drive():
             mac.CG.CGEventPost(CG.kCGHIDEventTap, CG.CGEventCreateMouseEvent(None, CG.kCGEventLeftMouseDragged, at, 0))
             time.sleep(.1)
         m.button(False)
-        ok("a drawn box is kept", wait(lambda: "points" in overlay.settings["areas"], 6), overlay.settings["areas"])
-        u = overlay.settings["areas"].get("points", [0, 0, 0, 0])
-        ok("and in the right place", abs(u[0] * 1080 + 1920 - 1500) < 6 and abs(u[2] * 1080 - 102) < 6, u)
+        # there are no points in the pretend game, so it has to say so and change nothing
+        ok("a drawn box is tried", wait(lambda: finder.news and finder.news[0] == debug.LOST, 15), finder.news)
+        ok("and not kept if it can't be read", "points" not in overlay.settings["areas"], overlay.settings["areas"])
         time.sleep(2)
         shoot("12-drawn")
         log = (tmp / "log.txt").read_text()
