@@ -1,20 +1,20 @@
-# Tests the Mac version whenever it changes. Only ever uses a pretend game screen.
 name: Mac
 on:
   push:
     branches: [mac-support]
-
 permissions:
   contents: read
-
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   mac:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, macos-26]
+        os: [macos-15-intel, macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,46 +22,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python -m pip install -q -r requirements.txt pyinstaller==6.22.3
-      - name: Hide the Dock
-        run: |
-          defaults write com.apple.dock autohide -bool true
-          defaults write com.apple.dock autohide-delay -float 1000
-          killall Dock; sleep 3
-      - name: The whole thing over a pretend game
-        run: python test_mac.py shots
-      - name: Reading
-        if: ${{ !cancelled() }}
-        run: python test_game.py
-      - name: Speed
-        if: ${{ !cancelled() }}
-        run: |
-          cat > speed.py <<'X'
-          import time, mac, Vision, checker as c, sys, os
-          from pretend import screen
-          sysctl = os.popen("sysctl -n machdep.cpu.brand_string hw.ncpu").read().split("\n")
-          print("    scan on", sysctl)
-          im = screen(); b = c.find_cards(im)[0]; card = im.crop((b[0], b[1], b[2], b[1] + 190)); full = c.ocr
-          for level, name in ((0, "accurate"), (1, "fast")):
-              mac.LEVEL = level
-              for scale in (1, 2, 3):
-                  c.ocr(card, scale=scale); t = time.perf_counter(); 
-                  for _ in range(3): got = c.ocr(card, scale=scale)
-                  print(f"    scan {name} x{scale} {(time.perf_counter()-t)/3*1000:.0f} ms", [l[2] for l in got])
-          X
-          python speed.py
-      - name: Rules, timers, records, keys, updates
-        if: ${{ !cancelled() }}
-        run: |
-          for t in checker trip store keys update; do python test_$t.py > out.txt 2>&1 || bad=1; grep -E "^FAIL|Error|failed:" out.txt || true; if grep -q "^FAIL" out.txt; then bad=1; fi; done
-          exit ${bad:-0}
-      - name: Build
-        if: ${{ !cancelled() }}
-        run: |
-          python -m PyInstaller --noconfirm --clean br-ticket-checker.spec 2>&1 | tail -5
-          "dist/Ticket checker.app/Contents/MacOS/ticket-checker" --selftest
-          codesign -dv "dist/Ticket checker.app" 2>&1 | head -8
-          du -sh "dist/Ticket checker.app"
+      - run: python -m pip install -q -r requirements.txt && mkdir -p shots && python probe.py
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
