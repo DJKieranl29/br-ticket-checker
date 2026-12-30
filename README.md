@@ -105,6 +105,7 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 | Ticket machine | [Sell passengers a pretend ticket](#roleplay-ticket-machine) when theirs is invalid. Off unless you turn it on |
 | Panel position | Bottom right or top right |
 | Say when to check tickets | The journey advice |
+| Driver mode | In the cab the panel stays hidden, and comes up within 0.40 miles of a station |
 | Remind me to scroll the timetable | A message until every stop has been read |
 | Summary of the trip | The totals at the end of each route |
 | Stop me checking tickets while guarding | The alarm and covered button |
@@ -161,7 +162,7 @@ It keeps a full picture of the game for each ticket in the `tickets` folder with
 You can show it where things are on your screen.
 
 1. Click the cog, then **Debug**, then **Show it over the game**.
-2. Pick what to check: **Timetable**, **Ticket**, **Valid types**, **Buttons**, **Message** or **Points**. It shows where it's looking and what it reads there. Green is good, amber or red isn't. The thing has to be on screen, so open a ticket to check the ticket or the buttons.
+2. Pick what to check: **Timetable**, **Ticket**, **Valid types**, **Buttons**, **Message**, **Points** or **Driver**. It shows where it's looking and what it reads there. Green is good, amber or red isn't. The thing has to be on screen, so open a ticket to check the ticket or the buttons.
 3. If it's wrong, press **Draw it** and drag a box round the real thing. Right-click if you change your mind. It only keeps your box if it can read what's in it, so you can't make things worse. A ticket or timetable box can be loose, but draw the others right to the edges.
 4. Press **Done**. It remembers, even if you resize the game. **Put back** undoes the one you're on.
 

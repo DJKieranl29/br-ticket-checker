@@ -12,6 +12,7 @@ import numpy as np
 
 import checker as c
 import debug
+import driver
 import keys
 import lens
 import notice
@@ -178,6 +179,11 @@ def spot(place, box, w, h, n=1):
     W, H = (x1 - x0) * n, (y1 - y0) * n
     k = (y1 - y0) / 1080
     at = lambda part: (lens.scaled if c.ui != 1 else lens.usual)(part, W, H)
+    if place == "Driver":                           # above the box that says what's next
+        l, t, r, b = lens.back("driver", W, H, lens.usual("driver", W, H))      # which may have been moved
+        x = max(x0 + int(8 * k), min(x0 + int(r / n), x1 - int(8 * k)) - w)
+        up = y0 + int(t / n - 8 * k) - h
+        return x, up if up > y0 + 60 * k else y0 + int(b / n + 8 * k)
     if place == "Top right":                        # between the clock and the coins
         return x1 - int((W - at("points")[0]) / n + 8 * k) - w, y0 + int(4 * k)
     # beside the list of valid tickets, never over it, and above the buttons if there's no room next to them
@@ -604,6 +610,8 @@ def main(screen=None):
     keys.Keys(stop, Grabber, roblox_box, in_front, lambda: settings["keys"], note,
               guarding=lambda: bool(table.watch.blocking and settings["guard"]),
               invalid=lambda: table.invalid, refused=lambda: setattr(table, "nudge", True)).start()
+    cab = driver.Driver(stop, Grabber, roblox_box, lambda: settings["driver"], lambda: bool(table.ticket or table.busy), note)
+    cab.start()
     marks, alarm = Highlights(root), Alarm(root)
 
     def new_train():
@@ -661,6 +669,14 @@ def main(screen=None):
             item = q.get()
         item = item or state["item"]
         state["item"] = item
+        drive = cab.says()                              # in the cab it only comes up near a station
+        if drive == "hide":
+            if state["last"] != drive:
+                state["last"] = drive
+                system.place(hwnd, -9000, -9000, 10, 10)
+            item = None
+        elif drive:
+            item = drive
         open_now = table.ticket and table.tickets.get(table.ticket)
         flag = bool(open_now and open_now["wrong"]) if open_now else None
         route = item and item[0] in panel.SAYS and open_now and (open_now["from"], open_now["to"], open_now["kind"] + (
@@ -672,7 +688,7 @@ def main(screen=None):
             state["since"] = item[0], time.perf_counter()
         age = time.perf_counter() - state["since"][1] if state["since"] else 9
         flash = next((v for end, v in ((.08, 1), (.16, .6), (.24, .3)) if age < end), 0)
-        item = item and (settings["sell"] and not machine.open, route, flash, flag, item[:4], round(item[4], 2) if len(item) > 4 and item[4] is not None else None, settings["place"])
+        item = item and (settings["sell"] and not machine.open, route, flash, flag, item[:4], round(item[4], 2) if len(item) > 4 and item[4] is not None else None, "Driver" if drive else settings["place"])
         if item and item != state["last"]:
             state["last"] = item
             offer, route, flash, flag, (kind, title, why, box), part, place = item
@@ -687,7 +703,7 @@ def main(screen=None):
         marks.show([units(m) for m in table.marks], state["box"])
         finder.tick()
         quiet = table.ticket or table.busy or table.alarm is not None
-        working = table.box and (table.now.stops or table.watch.guarding or table.ticket)
+        working = table.box and not drive and (table.now.stops or table.watch.guarding or table.ticket)
         ask.tick(table.now, settings["scroll"] and working and table.alarm is None, state["box"])
         pop.tick(settings["updates"] and updates.ready, quiet or ask.win, state["box"])
         over = settings["summary"] and table.journeys.done

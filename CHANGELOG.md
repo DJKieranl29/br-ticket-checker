@@ -2,6 +2,11 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.8.0 - 30 Dec 2026
+
+- **New: driver mode.** When you're driving, the panel stays hidden and comes up within 0.40 miles of a station, above the box that says what's next. Turn it off in **Settings**.
+- **New:** if you've moved that box, draw round it in **Debug**, under **Driver**.
+
 ## 1.7.0 - 30 Dec 2026
 
 - **New look.** The window has a menu down the side, summary boxes at the top of the pages, and proper switches in **Settings**.

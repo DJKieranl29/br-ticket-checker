@@ -5,6 +5,7 @@ import time
 import tkinter as tk
 
 import checker as c
+import driver
 import keys
 import lens
 import system
@@ -18,7 +19,8 @@ PARTS = {"timetable": ("Timetable", "the whole timetable, right to its edges"),
          "types": ("Valid types", "the whole box of valid ticket types, right to its edges"),
          "buttons": ("Buttons", "Cancel and Accept Ticket together, as one box"),
          "message": ("Message", "the message box at the top, like \"Doors open\""),
-         "points": ("Points", "the dark shape with your points in it")}
+         "points": ("Points", "the dark shape with your points in it"),
+         "driver": ("Driver", "the box with the next station in it, right to its edges")}
 
 
 def verdict(table):
@@ -83,6 +85,12 @@ def check(part, grab, box):
         text = trip.Watch.read(lens.see(grab, box, part, rect))
         return ((f"Read: {text}", GOOD) if text else
                 ("Nothing there now. It only shows at stations, so try again when it does.", SOSO)) + (whole(rect),)
+    if part == "driver":
+        got, at = driver.look(grab, box), whole(lens.usual(part, W, H))
+        if not got:
+            return "Can't see what's next. It only shows while you're driving. If it's there, press Draw it.", BAD, at
+        far = f"{got['miles']:.2f} miles" if got["miles"] is not None else "can't read how far"
+        return f"Read: {got['name']}, {got['due']}, {far}.", GOOD if got["miles"] is not None else SOSO, at
     rect = trip.Watch.score_at(W, H)
     n = trip.points(lens.see(grab, box, part, rect))
     return ((f"Read: {n:,} points.", GOOD) if n is not None else ("Can't read your points here. Press Draw it.", BAD)) + (whole(rect),)

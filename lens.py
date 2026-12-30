@@ -8,7 +8,7 @@ from PIL import Image
 
 import checker as c
 
-PARTS = ("ticket", "types", "buttons", "message", "points")
+PARTS = ("ticket", "types", "buttons", "message", "points", "driver")
 areas = {}                  # what you've drawn: part -> [x, y, width, height], in window heights from its usual corner
 _trying = threading.local()
 
@@ -44,7 +44,8 @@ def usual(part, W, H):
             "types": (W - 143 * k, H - 157 * k, W - 7 * k, H - 7 * k),
             "buttons": (W / 2 - 126 * k, H - 41 * k, W / 2 + 125 * k, H - 7 * k),
             "message": (W / 2 - 89 * k, 28 * k, W / 2 + 89 * k, 103 * k),
-            "points": (W - 228 * k, 12 * k, W - 126 * k, 56 * k)}[part]
+            "points": (W - 228 * k, 12 * k, W - 126 * k, 56 * k),
+            "driver": (W - 276 * k, H - 130 * k, W - 8 * k, H - 8 * k)}[part]
 
 
 def scaled(part, W, H):
@@ -54,7 +55,7 @@ def scaled(part, W, H):
     w, h = (r - l) * z, (b - t) * z
     if part == "points":                                # the bar along the top never changes size
         return W - 228 * p, 12 * p, W - 126 * p, 56 * p
-    if part == "types":
+    if part in ("types", "driver"):
         return W - 7 * p - w, H - 7 * p - h, W - 7 * p, H - 7 * p
     if part == "buttons":
         return W / 2 - 126 * k * z, H - 7 * p - h, W / 2 + 125 * k * z, H - 7 * p
@@ -94,7 +95,7 @@ def measure(grab, box, place=()):
 
 def _corner(part, W, H):
     """What a part stays beside when the window changes size."""
-    return W if part in ("types", "points") else W / 2, H if part in ("types", "buttons") else H / 2 if part == "ticket" else 0
+    return W if part in ("types", "points", "driver") else W / 2, H if part in ("types", "buttons", "driver") else H / 2 if part == "ticket" else 0
 
 
 def keep(part, W, H, rect):
@@ -128,8 +129,8 @@ def fit(part, W, H):
     else:
         s = (d[2] - d[0]) / (u[2] - u[0])
     mid = lambda r, i: (r[i] + r[i + 2]) / 2
-    x = d[2] - s * u[2] if part in ("types", "points") else mid(d, 0) - s * mid(u, 0)
-    y = d[3] - s * u[3] if part == "types" else d[1] - s * u[1] if part == "message" else mid(d, 1) - s * mid(u, 1)
+    x = d[2] - s * u[2] if part in ("types", "points", "driver") else mid(d, 0) - s * mid(u, 0)
+    y = d[3] - s * u[3] if part in ("types", "driver") else d[1] - s * u[1] if part == "message" else mid(d, 1) - s * mid(u, 1)
     return s, x, y
 
 

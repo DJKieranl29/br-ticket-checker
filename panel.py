@@ -661,6 +661,7 @@ class Window:
         group("Panel and journey")
         choice("place", "Panel position", s.PLACES)
         switch("advice", "Say when to check tickets")
+        switch("driver", "Driver mode: in the cab, only come up within 0.40 miles of a station")
         switch("scroll", "Remind me to scroll the timetable until every stop is read")
         switch("summary", "Summary of the trip at the end of each route")
         switch("guard", "Stop me checking tickets while guarding")
