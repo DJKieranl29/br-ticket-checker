@@ -26,7 +26,7 @@ def selftest():
         return 1
     if not c.stations.codes:
         return 1
-    if not all((ASSETS / f).exists() for f in ("valid.wav", "invalid.wav", "alarm.wav", "logo.png")) or not overlay.main:
+    if not all((ASSETS / f).exists() for f in ("valid.wav", "invalid.wav", "alarm.wav", "near.wav", "logo.png")) or not overlay.main:
         return 1
     if not system.can_read():
         return 3
@@ -72,7 +72,7 @@ def main():
         update.say("Looking for updates...", .1)
         try:
             if wait(up.apply):
-                update.relaunch("--updated")            # what's loaded so far is still the old version
+                update.relaunch("--updated", *(["--restart"] if waits else []))     # what's loaded so far is still the old version
                 return
         except Exception as e:                          # an update must never stop it from starting
             up.log(f"update failed: {e!r}")

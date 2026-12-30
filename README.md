@@ -105,7 +105,8 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 | Ticket machine | [Sell passengers a pretend ticket](#roleplay-ticket-machine) when theirs is invalid. Off unless you turn it on |
 | Panel position | Bottom right or top right |
 | Say when to check tickets | The journey advice |
-| Driver mode | In the cab the panel stays hidden, and comes up within 0.40 miles of a station |
+| Mode | Guard or Driver. It asks each time it starts, and you can switch at any time |
+| Driver mode | How far from a station the card comes up (0.40 miles to start with), where it goes, its size, a chime, and what it shows |
 | Remind me to scroll the timetable | A message until every stop has been read |
 | Summary of the trip | The totals at the end of each route |
 | Stop me checking tickets while guarding | The alarm and covered button |

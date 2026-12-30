@@ -3,8 +3,11 @@ import time
 import tkinter as tk
 from datetime import datetime
 
+from PIL import Image, ImageDraw, ImageTk
+
 import system
 from store import passengers
+from ui import glyph
 
 BG, EDGE, INK, SOFT, HOT, QUIET, TILE = "#16181f", "#3a3e4c", "#f4f6fa", "#b0b6c4", "#7c5cff", "#2a2e3b", "#20232d"
 GOOD, BAD = "#7fe0a3", "#ff8a8f"
@@ -53,7 +56,11 @@ class Pop:
         x0, y0, x1, y1 = self.game
         gap, wide = round(8 * self.k), round(self.WIDE * self.k)
         tall = self.body.winfo_reqheight() + self.thin + round(12 * self.k)
-        system.place(self.h, x1 - wide - gap if right else x0 + gap, y0 + round((y1 - y0) * (.2 if right else .3)), wide, tall)
+        if right == "middle":
+            x, y = (x0 + x1 - wide) // 2, y0 + round((y1 - y0 - tall) * .4)
+        else:
+            x, y = x1 - wide - gap if right else x0 + gap, y0 + round((y1 - y0) * (.2 if right else .3))
+        system.place(self.h, x, y, wide, tall)
 
     def run_down(self):
         """Move the bar along, and close when time's up."""
@@ -202,3 +209,75 @@ class Scroll(Pop):
     def _hide(self):
         self.hidden = self.clock()
         self.dismiss()
+
+
+class Choose(Pop):
+    """Guard or driver? Stays until you pick, and carries on as you were meanwhile."""
+    WIDE, WHAT = 470, (("Guard", "\ue8ec", "Check tickets, time runs and\nget told when to be at the doors"),
+                       ("Driver", "\ue7c0", "Clear screen, with a card when\nyou're nearly at a station"))
+
+    def __init__(self, root, settings, clock=time.monotonic):
+        super().__init__(root, clock)
+        self.settings, self.picks = settings, {}
+
+    def show(self, game):
+        body, px = self.open("What are you doing?", game)
+        self.label(body, "You can switch at any time.", "text", 13, SOFT).pack(fill="x", padx=px(14))
+        row = tk.Frame(body, bg=BG)
+        row.pack(fill="x", padx=px(10), pady=(px(12), 0))
+        self.pics = []
+        for i, (mode, sign, text) in enumerate(self.WHAT):
+            now = self.settings["mode"] == mode
+            edge = tk.Frame(row, bg=HOT if now else EDGE, cursor="hand2")
+            edge.grid(row=0, column=i, sticky="nsew", padx=px(4))
+            row.columnconfigure(i, weight=1, uniform="mode")
+            tile = tk.Frame(edge, bg=TILE)
+            tile.pack(fill="both", expand=True, padx=max(1, px(2)), pady=max(1, px(2)))
+            mark = Image.new("RGB", (px(44) * 2,) * 2, TILE)
+            glyph(ImageDraw.Draw(mark), (px(44), px(44)), sign, px(58), INK, TILE)
+            self.pics.append(ImageTk.PhotoImage(mark.resize((px(44),) * 2, Image.LANCZOS), master=self.win))
+            parts = [edge, tile, tk.Label(tile, image=self.pics[-1], bg=TILE, bd=0), self.label(tile, mode, "semi", 18),
+                     self.label(tile, text, "text", 12, SOFT, justify="center")]
+            for part, gap in zip(parts[2:], ((14, 4), (0, 2), (0, 16))):
+                part.config(anchor="center")
+                part.pack(fill="x", padx=px(8), pady=(px(gap[0]), px(gap[1])))
+            for part in parts:
+                part.bind("<Button-1>", lambda e, mode=mode: self.pick(mode))
+                part.bind("<Enter>", lambda e, edge=edge: edge.config(bg=HOT))
+                part.bind("<Leave>", lambda e, edge=edge, now=now: edge.config(bg=HOT if now else EDGE))
+            self.picks[mode] = tile
+        self.put("middle")
+
+    def pick(self, mode):
+        self.settings.set("mode", mode)
+        self.dismiss()
+
+
+class Chip:
+    """In driver mode the panel's away, so this small button is the way to switch."""
+
+    def __init__(self, root, do):
+        self.root, self.do, self.win, self.at = root, do, None, None
+
+    def tick(self, where):
+        """where: its bottom right corner and the scale, or None to put it away."""
+        if where == self.at:
+            return
+        self.at = where
+        if self.win:
+            self.win.destroy()
+            self.win = None
+        if where:
+            x, y, k = where
+            w = self.win = tk.Toplevel(self.root, bg=EDGE)
+            w.overrideredirect(True)
+            w.geometry("10x10+-9000+-9000")
+            w.pack_propagate(False)
+            b = tk.Label(w, text="Driver  \u21c4", bg=BG, fg=SOFT, cursor="hand2", font=system.ui("semi", -round(12 * k)), bd=0)
+            b.pack(fill="both", expand=True, padx=1, pady=1)
+            b.bind("<Button-1>", lambda e: self.do())
+            b.bind("<Enter>", lambda e: b.config(fg=INK))
+            b.bind("<Leave>", lambda e: b.config(fg=SOFT))
+            h = system.float_window(w, alpha=.8, hidden=True)
+            wide, tall = round(78 * k), round(24 * k)
+            system.place(h, x - wide, y - tall, wide, tall)

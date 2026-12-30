@@ -8,7 +8,7 @@ from version import VERSION
 MAC = sys.platform == "darwin"
 data, libs, hidden = ([], [], []) if MAC else collect_all("winrt")
 a = Analysis(["start.py"], binaries=libs, hiddenimports=hidden, excludes=["matplotlib", "scipy", "win" if MAC else "mac"],
-             datas=data + [(f, ".") for f in ("valid.wav", "invalid.wav", "alarm.wav", "scan.wav", "logo.png", "CHANGELOG.md", "stations.txt")])
+             datas=data + [(f, ".") for f in ("valid.wav", "invalid.wav", "alarm.wav", "scan.wav", "near.wav", "logo.png", "CHANGELOG.md", "stations.txt")])
 if MAC:
     exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name="ticket-checker", console=False, upx=False)
     app = BUNDLE(COLLECT(exe, a.binaries, a.datas, name="ticket-checker", upx=False), name="Ticket checker.app",

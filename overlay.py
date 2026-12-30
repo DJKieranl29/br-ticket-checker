@@ -1,6 +1,7 @@
 """Always-on-top ticket verdict for British Railway on Roblox. Run start.bat."""
 import copy
 import queue
+import sys
 import threading
 import time
 import tkinter as tk
@@ -128,6 +129,11 @@ class Timetable(threading.Thread):
                 box = self.box = roblox_box()
                 if box and self.extra:
                     self.extra(grab, box)
+                if settings["mode"] == "Driver":        # no timetable to read
+                    if box and not self.sized:
+                        c.px, c.ui = system.scale(), lens.guess(box[3] - box[1])
+                    time.sleep(.4)
+                    continue
                 if self.find and box:
                     self._find(grab, box)
                 if self.reset.is_set():
@@ -179,6 +185,10 @@ def spot(place, box, w, h, n=1):
     W, H = (x1 - x0) * n, (y1 - y0) * n
     k = (y1 - y0) / 1080
     at = lambda part: (lens.scaled if c.ui != 1 else lens.usual)(part, W, H)
+    if place == "Top left":                         # under the menu buttons
+        return x0 + int(8 * k), y0 + int(66 * k)
+    if place == "Left":
+        return x0 + int(8 * k), y0 + int((y1 - y0 - h) * .45)
     if place == "Driver":                           # above the box that says what's next
         l, t, r, b = lens.back("driver", W, H, lens.usual("driver", W, H))      # which may have been moved
         x = max(x0 + int(8 * k), min(x0 + int(r / n), x1 - int(8 * k)) - w)
@@ -239,6 +249,11 @@ def record(t, verdict, why, rules, sched, how, age):
             "stops_complete": sched.complete, "dated": t.dated if t else "", "codes": list(t.codes) if t else [], "read": t.raw if t else "", "how": how, "ms": round(age * 1000)}
 
 
+def guard_box():
+    """The game while you're a guard. In driver mode nothing to do with tickets should look at it."""
+    return None if settings["mode"] == "Driver" else roblox_box()
+
+
 def worker(q, table, stop):
     grab, reader = Eyes(Grabber(), table), ThreadPoolExecutor(1)
     c.warm_up()
@@ -249,7 +264,7 @@ def worker(q, table, stop):
     locked, smart, gone = None, None, None      # locked: this ticket has had its one result
     while not stop.is_set():
         try:
-            box = roblox_box()
+            box = guard_box()
             if not box:
                 table.marks, table.alarm = [], None
                 stuck = system.problem()
@@ -596,7 +611,7 @@ def main(screen=None):
     hwnd = system.float_window(root, clear=clear, alpha=.96)
     system.ask(settings["keys"])
     table.start()
-    table.watch = trip.Watch(table, stop, Grabber, roblox_box, note, times, table.journeys, lambda: settings["back"])
+    table.watch = trip.Watch(table, stop, Grabber, guard_box, note, times, table.journeys, lambda: settings["back"])
     about = [None]
 
     def judged(title, why, new):
@@ -607,10 +622,10 @@ def main(screen=None):
     table.watch.judged = judged
     table.watch.start()
     threading.Thread(target=worker, args=(q, table, stop), daemon=True).start()
-    keys.Keys(stop, Grabber, roblox_box, in_front, lambda: settings["keys"], note,
+    keys.Keys(stop, Grabber, guard_box, in_front, lambda: settings["keys"], note,
               guarding=lambda: bool(table.watch.blocking and settings["guard"]),
               invalid=lambda: table.invalid, refused=lambda: setattr(table, "nudge", True)).start()
-    cab = driver.Driver(stop, Grabber, roblox_box, lambda: settings["driver"], lambda: bool(table.ticket or table.busy), note)
+    cab = driver.Driver(stop, Grabber, roblox_box, settings, note)
     cab.start()
     marks, alarm = Highlights(root), Alarm(root)
 
@@ -627,6 +642,8 @@ def main(screen=None):
                           lambda: again.append("--restart"))
     pop = notice.Update(root, lambda: again.append("--update") if updates.updater.auto else webbrowser.open(update.PAGE), updates.updater.auto)
     end, ask = notice.Summary(root), notice.Scroll(root)
+    choose = notice.Choose(root, settings)
+    chip = notice.Chip(root, lambda: choose.show(state["box"]))
     machine = sell.Machine(root, lambda at: setattr(table, "cover", at))
     state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None, "since": None}
 
@@ -643,7 +660,9 @@ def main(screen=None):
                 table.tickets.mark(t["id"], "" if t["wrong"] else "Something else")
             system.back_to_game()
         elif name == "settings":
-            window.show()
+            window.show("Settings" if settings["mode"] == "Driver" else None)
+        elif name == "mode":
+            choose.show(state["box"])
         elif name == "sell":
             now = table.now
             here = now.rows.get(now.current)
@@ -676,7 +695,28 @@ def main(screen=None):
                 system.place(hwnd, -9000, -9000, 10, 10)
             item = None
         elif drive:
-            item = drive
+            item = None
+            x0, y0, x1, y1 = state["box"] = units(cab.box)
+            n, k = system.sharp(), (y1 - y0) / 1080 * settings.SIZES[settings["driver_size"]]
+            what = drive, state["box"], k, settings["driver_place"]
+            if what != state["last"]:
+                if state["last"] == "hide" and settings["driver_sound"] and sound("near.wav").exists():
+                    system.play(sound("near.wav"))
+                state["last"] = what
+                pic, state["hot"] = driver.card(drive, k * n)
+                w, h = round(pic.width / n), round(pic.height / n)
+                place = settings["driver_place"]
+                x, y = spot("Driver" if place == "By the next stop" else place, state["box"], w, h, system.scale())
+                system.place(hwnd, x, y, w, h)
+                system.show(face, hwnd, pic, panel.CLEAR)
+        # with the panel away, somewhere to press to switch
+        if drive == "hide" and settings["driver_switch"] and cab.box:
+            x0, y0, x1, y1 = units(cab.box)
+            k = (y1 - y0) / 1080
+            x, y = spot("Driver", (x0, y0, x1, y1), round(78 * k), round(24 * k), system.scale())
+            chip.tick((x + round(78 * k), y + round(24 * k), k))
+        else:
+            chip.tick(None)
         open_now = table.ticket and table.tickets.get(table.ticket)
         flag = bool(open_now and open_now["wrong"]) if open_now else None
         route = item and item[0] in panel.SAYS and open_now and (open_now["from"], open_now["to"], open_now["kind"] + (
@@ -688,7 +728,7 @@ def main(screen=None):
             state["since"] = item[0], time.perf_counter()
         age = time.perf_counter() - state["since"][1] if state["since"] else 9
         flash = next((v for end, v in ((.08, 1), (.16, .6), (.24, .3)) if age < end), 0)
-        item = item and (settings["sell"] and not machine.open, route, flash, flag, item[:4], round(item[4], 2) if len(item) > 4 and item[4] is not None else None, "Driver" if drive else settings["place"])
+        item = item and (settings["sell"] and not machine.open, route, flash, flag, item[:4], round(item[4], 2) if len(item) > 4 and item[4] is not None else None, settings["place"])
         if item and item != state["last"]:
             state["last"] = item
             offer, route, flash, flag, (kind, title, why, box), part, place = item
@@ -704,7 +744,7 @@ def main(screen=None):
         finder.tick()
         quiet = table.ticket or table.busy or table.alarm is not None
         working = table.box and not drive and (table.now.stops or table.watch.guarding or table.ticket)
-        ask.tick(table.now, settings["scroll"] and working and table.alarm is None, state["box"])
+        ask.tick(table.now, settings["scroll"] and settings["mode"] == "Guard" and working and table.alarm is None, state["box"])
         pop.tick(settings["updates"] and updates.ready, quiet or ask.win, state["box"])
         over = settings["summary"] and table.journeys.done
         if over and (over["started"] != end.shown or end.win):
@@ -713,6 +753,8 @@ def main(screen=None):
         root.after(15, tick)
 
     tick()
+    if not {"--restart", "--update"} & set(sys.argv):   # a fresh start, not one in the middle of a trip
+        root.after(400, lambda: choose.show(state["box"]))
     if screen:
         screen.ready(lambda: window.show("Changelog"))
     root.mainloop()

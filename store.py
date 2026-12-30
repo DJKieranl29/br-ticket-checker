@@ -30,11 +30,17 @@ def save(path, data):
 class Settings:
     DEFAULTS = {"sound_valid": True, "sound_invalid": True, "boxes": True, "arrow": True, "pulse": True,
                 "colour": "Purple", "advice": True, "back": 30, "place": "Bottom right", "keys": True, "hint": True,
-                "guard": True, "sound_alarm": True, "updates": True, "summary": True, "scroll": True, "driver": True, "sell": False,
+                "guard": True, "sound_alarm": True, "updates": True, "summary": True, "scroll": True,
+                "mode": "Guard", "driver_near": .4, "driver_pass": True, "driver_platform": True, "driver_time": True, "driver_then": True,
+                "driver_sound": True, "driver_place": "By the next stop", "driver_size": "Normal", "driver_switch": True, "sell": False,
                 "table": [], "names": {}, "areas": {}}          # where the timetable is and what stations are called, if corrected
     COLOURS = {"Purple": "#a020ff", "Pink": "#ff2bd6", "Cyan": "#00d5ff", "Lime": "#8dff00"}
     PLACES = ("Bottom right", "Top right")
     BACK = (15, 20, 30, 45, 60)
+    MODES = ("Guard", "Driver")
+    NEAR = (.2, .3, .4, .5, .75, 1.0)                    # miles
+    SIDES = ("By the next stop", "Top right", "Top left", "Left")
+    SIZES = {"Small": .85, "Normal": 1.0, "Large": 1.25}
 
     def __init__(self, path=HERE / "settings.json"):
         self.path, self.data = path, dict(self.DEFAULTS)
@@ -45,6 +51,9 @@ class Settings:
             self.data["colour"] = "Purple"
         if self.data["place"] not in self.PLACES:
             self.data["place"] = self.PLACES[0]
+        for key, these in (("mode", self.MODES), ("driver_near", self.NEAR), ("driver_place", self.SIDES), ("driver_size", self.SIZES)):
+            if self.data[key] not in these:
+                self.data[key] = self.DEFAULTS[key]
         at = self.data["table"]
         if at and not (len(at) == 3 and all(type(v) in (int, float) and -1 < v < 5 for v in at) and .05 < at[1] - at[0] < 1):
             self.data["table"] = []

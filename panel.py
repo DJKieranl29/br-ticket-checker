@@ -223,6 +223,18 @@ class Window:
             b = ui.Button(book.menu, "Restart")
             b.bind("<Button-1>", lambda e: (b.config(text="Restarting..."), b.unbind("<Button-1>"), b.after(150, self.restart)))
             b.pack(side="bottom", pady=(0, 18))
+        modes = tk.Frame(book.menu, bg=ui.SIDE)         # and guard or driver
+        modes.pack(side="bottom", pady=(0, 12))
+        both = [(m, ui.Button(modes, m, lambda m=m: self.settings.set("mode", m), size=9, padx=14)) for m in self.settings.MODES]
+        for _, b in both:
+            b.pack(side="left", padx=2)
+
+        def paint():
+            for m, b in both:
+                on = self.settings["mode"] == m
+                b.config(bg=self.HOT if on else self.GREY, fg="white" if on else self.SOFT)
+            modes.after(300, paint)
+        paint()
         w.update_idletasks()
         system.dark_bar(w)
         w.iconphoto(False, self.badge)
@@ -645,7 +657,24 @@ class Window:
                 b.pack(side="right", padx=(4, 0))
                 made.append((v, b))
             paint()
+            if key == "mode":                           # it can be changed from the side menu too
+                def follow():
+                    paint()
+                    r.after(400, follow)
+                follow()
 
+        group("What you're doing")
+        choice("mode", "Mode. It asks each time it starts, and you can switch whenever you like", s.MODES)
+        group("Driver mode")
+        choice("driver_near", "Show the card this many miles from a station", s.NEAR, lambda v: f"{v:g}")
+        choice("driver_place", "Where it goes", s.SIDES)
+        choice("driver_size", "Size", list(s.SIZES))
+        switch("driver_pass", "Show it for stations you're only passing")
+        switch("driver_sound", "Chime when it comes up")
+        switch("driver_platform", "Show the platform")
+        switch("driver_time", "Show when it's due, and how long you've got or how late you are")
+        switch("driver_then", "Show the station after")
+        switch("driver_switch", "Keep a small button on screen to switch back to guard")
         group("Sounds")
         switch("sound_valid", "Beep when a ticket is valid")
         switch("sound_invalid", "Beep when a ticket is invalid")
@@ -661,7 +690,6 @@ class Window:
         group("Panel and journey")
         choice("place", "Panel position", s.PLACES)
         switch("advice", "Say when to check tickets")
-        switch("driver", "Driver mode: in the cab, only come up within 0.40 miles of a station")
         switch("scroll", "Remind me to scroll the timetable until every stop is read")
         switch("summary", "Summary of the trip at the end of each route")
         switch("guard", "Stop me checking tickets while guarding")

@@ -44,11 +44,11 @@ def fresh():
     return {**{k: v for k, v in os.environ.items() if not k.startswith("_PYI")}, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
 
 
-def relaunch(how="--update"):
+def relaunch(*how):
     """Start again, updating first unless that's just been done."""
     if EXE and not MAC:
         ctypes.windll.kernel32.SetDllDirectoryW(None)
-    subprocess.Popen([sys.executable] + ([] if EXE else [str(HERE / "start.py")]) + [how], cwd=DATA if EXE else HERE,
+    subprocess.Popen([sys.executable] + ([] if EXE else [str(HERE / "start.py")]) + list(how or ("--update",)), cwd=DATA if EXE else HERE,
                      env=fresh())
 
 

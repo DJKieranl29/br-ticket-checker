@@ -60,6 +60,17 @@ ImageDraw.Draw(under).rectangle((1382, 960, 1766, 1072), fill=(22, 24, 31))
 ok("our own panel over it: only a hint", driver.look(under.crop, box) == {}, driver.look(under.crop, box))
 ok("not driving: nothing", driver.look(Image.new("RGB", (W, H), (60, 70, 60)).crop, box) is None)
 
+# ---------- slanted writing, as it is for a station you're passing: a 1 there looks like a 7 ----------
+for due in ("03:14", "03:11", "10:17", "21:41", "03:03", "17:59"):
+    im = Image.new("RGB", (268 * 4, 122 * 4), (52, 52, 64))
+    d = ImageDraw.Draw(im)
+    d.text((32, 128), "Victoria Docks", font=font("text", 72), fill="white", anchor="lm")
+    d.text((1010, 128), due, font=font("text", 66), fill="white", anchor="rm")
+    im = im.transform(im.size, Image.AFFINE, (1, .2, -.2 * 128, 0, 1, 0), Image.BICUBIC, fillcolor=(52, 52, 64)).resize((268, 122), Image.LANCZOS)
+    got = driver.straight(im, 32, 1.0)
+    ok(f"slanted {due}", got == due, got)
+ok("there's no 03:74", driver.real("03:74") == driver.real("25:10") == "" and driver.real("23:59") == "23:59")
+
 # ---------- moved somewhere else, and drawn round ----------
 moved = cab(W, H, 1.2, at=(300, 500))
 
@@ -82,28 +93,65 @@ ok("an empty box isn't kept", debug.settle("driver", (900, 200, 1168, 322), move
 x, y = overlay.spot("Driver", box, 384, 90)
 ok("usually just above it", y + 90 < 950 and x + 384 <= 1912, x, y)
 
+got = driver.look(plain.crop, box)
+ok("the one after", got["then"] and got["then"] == ("Leaton", "2", "03:04"), got)
+ok("the game's clock", got["now"] == "02:59:14", got) if got["now"] else print("--   the clock can't be read here")
+
 # ---------- when it comes up ----------
+from datetime import datetime
+from store import Settings
+import tempfile
+from pathlib import Path
+s = Settings(Path(tempfile.mkdtemp()) / "settings.json")
 t = [100.0]
-D = driver.Driver(None, None, None, None, None, print, lambda: t[0])
-see = lambda far, name="Leaton", way="Stop": D.take({"way": way, "name": name, "platform": "2", "due": "03:03", "miles": far}, box)
-ok("on foot: as usual", D.says() is None)
-D.take({}, box)
-ok("a hint: steps aside to look", D.says() == "hide")
-t[0] += 3
-ok("then back", D.says() is None)
+D = driver.Driver(None, None, None, s, print, lambda: t[0], lambda: datetime(2026, 12, 30, 3, 0, 0))
+see = lambda far, name="Leaton", way="Stop", now="": D.take({"way": way, "name": name, "platform": "2", "due": "03:03", "miles": far,
+                                                            "now": now, "then": ("Worham", "1", "03:09")}, box)
+see(.2)
+ok("as a guard: never", D.says() is None)
+s.set("mode", "Driver")
 see(.91)
 ok("0.91 miles: hidden", D.says() == "hide")
 see(.41)
 ok("0.41 miles: hidden", D.says() == "hide")
 see(.40)
-ok("0.40 miles: comes up", D.says()[1] == "Leaton" and "0.40 miles" in str(D.says()[2]), D.says())
+got = D.says()
+ok("0.40 miles: comes up", got != "hide" and got["name"] == "Leaton" and got["miles"] == .40, got)
+ok("3 minutes to go", got["left"] == 180, got["left"])
 see(None)
-ok("one it can't read doesn't close it", D.says() != "hide")
+ok("one it can't read doesn't close it", D.says() != "hide" and D.says()["miles"] == .40)
+see(.41)
+ok("nor does wobbling at the edge", D.says() != "hide")
+see(.1, now="03:04:00")
+ok("late by the game's own clock", D.says()["left"] == -60, D.says()["left"])
 see(2.1, "Worham", "Pass")
 ok("past it: hidden again", D.says() == "hide")
 see(.2, "Worham", "Pass")
-ok("says when you're only passing", D.says()[2][0][1].startswith("Passing"), D.says())
+ok("says when you're only passing", D.says()["passing"])
+s.set("driver_pass", False)
+ok("unless you don't want those", D.says() == "hide")
+s.set("driver_pass", True)
+s.set("driver_near", 1.0)
+see(.9, "Leaton")
+ok("as far out as you like", D.says() != "hide")
+for key in ("driver_platform", "driver_time", "driver_then"):
+    s.set(key, False)
+got = D.says()
+ok("shows only what you want", not got["platform"] and not got["due"] and got["left"] is None and got["then"] is None, got)
+ok("settings are kept", Settings(s.path)["driver_near"] == 1.0 and Settings(s.path)["mode"] == "Driver")
+s.path.write_text('{"mode": "Pilot", "driver_near": 7.5}')
+ok("silly ones aren't", Settings(s.path)["driver_near"] == .4 and Settings(s.path)["mode"] == "Guard")
 t[0] += 5
 D.take(None, box)
-ok("out of the cab: as usual", D.says() is None)
+ok("out of the cab: hidden", D.says() == "hide")
+t[0] += 5
+ok("game gone: as usual", D.says() is None)
+
+for name in ("Leaton", "St Something Extremely Long Parkway International"):
+    n = {"name": name, "passing": False, "platform": "2", "miles": .4, "due": "03:03", "left": -65, "then": ("Worham", "1", "03:09"), "part": 0.0}
+    for k in (.6, 1, 2.5):
+        pic, hot = driver.card(n, k)
+        ok(f"card at {k}", abs(pic.width - 340 * k) < 2 and set(hot) == {"mode", "settings"}, pic.size, hot)
+pic, _ = driver.card({**n, "platform": "", "miles": None, "due": "", "left": None, "then": None, "part": None})
+ok("card with nothing on it", pic.height == 128)
 print("failed:", bad)

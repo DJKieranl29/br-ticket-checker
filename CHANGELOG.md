@@ -2,6 +2,14 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.9.0 - 30 Dec 2026
+
+- **New: pick Guard or Driver** when it starts, and switch whenever you like: the small button on screen in driver mode, the arrows on the driver card, or the side of the main window.
+- **New driver card,** showing the station, platform, how long you've got or how late you are, how far it is, and the station after.
+- **New driver settings:** how far out it comes up, where it goes, its size, a chime, and what it shows.
+- **Fixed:** due times being misread for stations you're only passing, like 03:14 as 03:74.
+- In driver mode it stops looking for tickets, so it does less work.
+
 ## 1.8.0 - 30 Dec 2026
 
 - **New: driver mode.** When you're driving, the panel stays hidden and comes up within 0.40 miles of a station, above the box that says what's next. Turn it off in **Settings**.

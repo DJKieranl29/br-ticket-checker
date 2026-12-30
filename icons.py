@@ -42,6 +42,11 @@ def draw(d, at, sign, size, ink, back):
     elif sign in ("\ue916", "\ue81c"):                      # clock
         d.ellipse(p(-.85, -.85)[0] + p(.85, .85)[0], outline=ink, width=w)
         line(0, -.45, 0, .05, .35, .25)
+    elif sign == "\ue8ab":                                  # switch
+        line(-.8, -.35, .75, -.35)
+        line(.4, -.7, .75, -.35, .4, 0)
+        line(.8, .4, -.75, .4)
+        line(-.4, .05, -.75, .4, -.4, .75)
     elif sign == "\ue946":                                  # information
         d.ellipse(p(-.85, -.85)[0] + p(.85, .85)[0], outline=ink, width=w)
         line(0, -.05, 0, .42)
