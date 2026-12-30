@@ -59,6 +59,7 @@ import checker as c
 import debug
 import keys
 import mac
+import notice
 import overlay
 import panel
 
@@ -112,6 +113,15 @@ def drive():
         pic.save(shots / "grab.png")
         mac._windows()
         table = tables[0]
+        ok("asks guard or driver", wait(lambda: choices and choices[0].win, 20))
+        overlay_root[0].after(0, lambda: choices[0].pick("Driver"))
+        up = lambda: [w for w in mac._windows() if w[0] == os.getpid() and w[3] == 1000 and w[4][0] > 0]
+        ok("driver: only the small button", wait(lambda: len(up()) == 1 and up()[0][4][2] < 120, 15), up())
+        overlay_root[0].after(0, lambda: choices[0].pick("Guard"))
+        ok("guard: the panel", wait(lambda: len(up()) == 1 and up()[0][4][2] > 200, 15), up())
+        # the pretend game shrinks to fit its window. The real one doesn't, so it isn't worked out here
+        table._size, c.ui = lambda *a: False, 1.0
+        table.resized += 1
         if H < 900:                                         # a small display: too small for the pretend game's writing
             time.sleep(3)
             shoot("1-ready")
@@ -265,7 +275,7 @@ def bigger():
 
 
 bigger()
-overlay_root = []
+overlay_root, choices = [], []
 make, make_table = panel.Window, overlay.Timetable
 
 
@@ -275,12 +285,18 @@ def keep_window(root, *a):
     return windows[0]
 
 
+class Kept(notice.Choose):
+    def __init__(self, *a):
+        super().__init__(*a)
+        choices.append(self)
+
+
 def keep_table(*a):
     tables.append(make_table(*a))
     return tables[0]
 
 
-panel.Window, overlay.Timetable = keep_window, keep_table
+panel.Window, overlay.Timetable, notice.Choose = keep_window, keep_table, Kept
 mac.APPS = ("Python", "python", "python3", "python3.13")
 scene(ticket=False)
 child = subprocess.Popen([sys.executable, __file__, "--game", str(tmp)])
