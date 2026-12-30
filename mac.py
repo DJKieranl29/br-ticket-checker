@@ -121,6 +121,9 @@ def scale():
     return _game["scale"]
 
 
+sharp = scale                           # our own windows are drawn just as finely
+
+
 _allowed = [0.0, False]
 
 

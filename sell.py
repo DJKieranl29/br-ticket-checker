@@ -223,7 +223,7 @@ class Machine:
         self.args = ticket, list(stops), here
         self.sale, self.page = Sale(*self.args), "pick"
         x0, y0, x1, y1 = game
-        n = system.scale()
+        n = system.sharp()
         self.k = max(.6, (y1 - y0) / 1080)
         w = self.win = tk.Toplevel(self.root, bg="#%02x%02x%02x" % STEEL)
         w.overrideredirect(True)
@@ -252,7 +252,7 @@ class Machine:
         self.cover((round(x * n), round(y * n), round((x + self.size[0]) * n), round((y + self.size[1]) * n)))
 
     def _under(self, e):
-        n = system.scale()
+        n = system.sharp()
         x, y = e.x * n, e.y * n
         return next((name for name, (l, t, r, b) in self.hot.items() if l <= x <= r and t <= y <= b), None)
 

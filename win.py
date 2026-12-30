@@ -31,6 +31,15 @@ _ours = set()                                       # our own windows that may s
 
 
 # ---------- the game's window ----------
+# The rest of the program works in screen pixels, except that a very small or very big game is treated as if it was
+# 1080 of them tall: that's what the text reader is best at. Places and pictures are turned back and forth here.
+_zoom = [1.0]
+
+
+def zoom(H):
+    return 1.0 if 880 <= H <= 1700 or H < 300 else 1080 / H
+
+
 def playing():
     """Roblox's window, if it's open at all."""
     return u.FindWindowW("WINDOWSCLIENT", "Roblox") or u.FindWindowW(None, "Roblox")
@@ -52,7 +61,8 @@ def roblox_box():
             at = wintypes.POINT(p.x + int(r.right * fx), p.y + int(r.bottom * fy))
             if u.GetAncestor(u.WindowFromPoint(at), 2) not in _ours | {h}:
                 return None
-    return p.x, p.y, p.x + r.right, p.y + r.bottom
+    _zoom[0] = n = zoom(r.bottom)
+    return tuple(round(v * n) for v in (p.x, p.y, p.x + r.right, p.y + r.bottom))
 
 
 def in_front():
@@ -65,7 +75,12 @@ def back_to_game():
 
 
 def scale():
-    """Screen pixels for each unit Tk draws in."""
+    """The program's pixels for each unit Tk draws in."""
+    return _zoom[0]
+
+
+def sharp():
+    """Real pixels for each unit Tk draws in: how finely to draw our own windows."""
     return 1
 
 
@@ -102,6 +117,14 @@ class Grabber:
         self.screen, self.mem, self.cache = _u.GetDC(None), None, {}
 
     def __call__(self, box):
+        n = _zoom[0]
+        if n == 1:
+            return self._grab(box)
+        size = max(1, box[2] - box[0]), max(1, box[3] - box[1])
+        l, t = round(box[0] / n), round(box[1] / n)
+        return self._grab((l, t, l + max(1, round(size[0] / n)), t + max(1, round(size[1] / n)))).resize(size, Image.LANCZOS)
+
+    def _grab(self, box):
         x0, y0, x1, y1 = box
         w, h = x1 - x0, y1 - y0
         if (w, h) not in self.cache:
@@ -207,11 +230,14 @@ def held(key):
 
 
 class Mouse:
+    """In the program's pixels, like the pictures the buttons are found in."""
+
     def pos(self):
-        return cursor()
+        x, y = cursor()
+        return x * _zoom[0], y * _zoom[0]
 
     def move(self, x, y):
-        u.SetCursorPos(x, y)
+        u.SetCursorPos(round(x / _zoom[0]), round(y / _zoom[0]))
         u.mouse_event(1, 1, 0, 0, 0)                # a nudge each way, so the game sees it arrive
         u.mouse_event(1, -1, 0, 0, 0)
 

@@ -369,7 +369,9 @@ class Watch(threading.Thread):
         W, H = box[2] - box[0], box[3] - box[1]
         l, t, r, b = usual = cls.where(W, H)
         low = cls.panel(grab, box)
-        return ([(l, low + int(5 * H / 1080), r, low + int(5 * H / 1080) + b - t)] if low else []) + [usual]
+        if low:
+            low = lens.into("message", W, H, (0, low, 0, low))[1] + int(5 * H / 1080)
+        return ([(l, low, r, low + b - t)] if low else []) + [usual]
 
     @staticmethod
     def score_at(W, H):

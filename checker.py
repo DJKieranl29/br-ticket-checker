@@ -150,7 +150,8 @@ def ticket_prompt(img):
 
 
 def prompt_box(W, H):
-    return int(W * .48), int(H * .955), int(W * .58), int(H * .995)
+    k = H / 1080                        # from the middle, however wide the screen is
+    return int(W / 2 - 38.4 * k), int(H * .955), int(W / 2 + 153.6 * k), int(H * .995)
 
 
 def is_rejecting(button):
@@ -708,11 +709,17 @@ def _rules(img, wide, lined_up=False):
 
 
 # ---------- schedule (bottom left) ----------
+ui = 1.0                                # how much bigger the game draws its boxes than on a 1080p screen, for the window's height
+px = 1.0                                # our pixels to one of the game's own
+
+
 def table_area(W, H, place=()):
     """(left, right, bottom) of the timetable in a window this size. `place` is your own correction, if any."""
     if place:
         return place[0] * H, place[1] * H, H - place[2] * H
     k = H / 1080
+    if ui != 1:                         # the boxes grow, but the gaps round them don't
+        return 8 * px, 8 * px + 201 * k * ui, H - 7 * px
     return 8 * k, 209 * k, H - 7 * k
 
 

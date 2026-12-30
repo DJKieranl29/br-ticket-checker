@@ -47,6 +47,51 @@ def usual(part, W, H):
             "points": (W - 228 * k, 12 * k, W - 126 * k, 56 * k)}[part]
 
 
+def scaled(part, W, H):
+    """Where a part is when the game draws its boxes bigger or smaller (c.ui). The gaps round them stay the same."""
+    l, t, r, b = usual(part, W, H)
+    k, z, p = H / 1080, c.ui, c.px
+    w, h = (r - l) * z, (b - t) * z
+    if part == "points":                                # the bar along the top never changes size
+        return W - 228 * p, 12 * p, W - 126 * p, 56 * p
+    if part == "types":
+        return W - 7 * p - w, H - 7 * p - h, W - 7 * p, H - 7 * p
+    if part == "buttons":
+        return W / 2 - 126 * k * z, H - 7 * p - h, W / 2 + 125 * k * z, H - 7 * p
+    if part == "message":
+        return W / 2 - w / 2, 28 * p, W / 2 + w / 2, 28 * p + h
+    return W / 2 - w / 2, H / 2 - h / 2, W / 2 + w / 2, H / 2 + h / 2
+
+
+def guess(H):
+    """The size to go by until the timetable has been measured. The game's boxes don't grow with the window:
+    they stay one size up to about 1080p, and are half as big again on a 1440p screen."""
+    h = H / c.px
+    z = 1080 / h if 880 < h < 1250 else 1.5 * 1080 / h if 1350 < h < 1600 else 1.0
+    return 1.0 if abs(z - 1) < .045 else z
+
+
+def measure(grab, box, place=()):
+    """How big the game draws its boxes, going by the timetable, or None if it can't be seen."""
+    W, H = box[2] - box[0], box[3] - box[1]
+    k = H / 1080
+    if place:
+        wide = (place[1] - place[0]) * H
+    else:
+        top, right = int(H - 480 * k), min(W, int(360 * k))
+        pic = grab((box[0], box[1] + top, box[0] + right, box[3]))
+        at = next((f for scale in (3, 2) if (f := c._find(pic, scale, 0, top, H)) and f[0] > 1), None)
+        if not at:
+            return None
+        wide = at[1][1] - at[1][0]
+    z, one = wide / (201 * k), 1080 * c.px / H
+    # the game's sizes go up in steps, and the writing is only found to within a few hundredths
+    step = round(z / one * 4) / 4
+    if step and abs(z / one / step - 1) < .06:
+        z = one * step
+    return None if not .6 < z < 1.8 else 1.0 if abs(z - 1) < .045 else round(z, 3)
+
+
 def _corner(part, W, H):
     """What a part stays beside when the window changes size."""
     return W if part in ("types", "points") else W / 2, H if part in ("types", "buttons") else H / 2 if part == "ticket" else 0
@@ -60,10 +105,10 @@ def keep(part, W, H, rect):
 
 
 def drawn(part, W, H):
-    """The box you drew, or None."""
+    """The box you drew, or where it is at the game's own size. None if that's just the usual."""
     at = now().get(part)
     if not at:
-        return None
+        return scaled(part, W, H) if c.ui != 1 else None
     x, y = _corner(part, W, H)
     l, t = x + at[0] * H, y + at[1] * H
     return l, t, l + at[2] * H, t + at[3] * H
@@ -95,10 +140,17 @@ def back(part, W, H, rect):
     return int(l * s + x), int(t * s + y), int(r * s + x), int(b * s + y)
 
 
+def into(part, W, H, rect):
+    """The other way round: a real place in the window, as a place in the standard layout."""
+    s, x, y = fit(part, W, H)
+    l, t, r, b = rect
+    return int((l - x) / s), int((t - y) / s), int((r - x) / s), int((b - y) / s)
+
+
 def see(grab, box, part, rect):
     """A picture of one box of the standard layout, taken from where it really is."""
     x0, y0, x1, y1 = box
-    if part not in now():
+    if part not in now() and c.ui == 1:
         l, t, r, b = rect
         return grab((x0 + l, y0 + t, x0 + r, y0 + b))
     W, H = x1 - x0, y1 - y0
@@ -141,10 +193,11 @@ def frame(grab, box, *parts, area=None):
 
 def whole(grab, box):
     """Everything needed to read a ticket. One grab when nothing has moved, as each one waits its turn with Windows."""
-    if not any(p in now() for p in ("ticket", "types", "buttons")):
+    if c.ui == 1 and not any(p in now() for p in ("ticket", "types", "buttons")):
         return grab(box)
     W, H = box[2] - box[0], box[3] - box[1]
     img = see(grab, box, "ticket", (0, 0, W, H))
-    for part, rect in list(_places(W, H).values())[1:]:
+    # the cards too, cut out just as frame() does it: resized any other way they'd never look the same twice
+    for part, rect in _places(W, H).values():
         img.paste(see(grab, box, part, rect), rect[:2])
     return img

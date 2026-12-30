@@ -4,7 +4,9 @@ The Changelog tab in the ticket checker shows this page.
 
 ## 1.6.4 - 30 Dec 2026
 
-- **Fixed:** "can't read the date" on a ticket with a clear date. On some screens the game's writing is bigger, and today's date at the bottom right was being cut off.
+- **New: works on different screen sizes.** The game draws its tickets and boxes bigger or smaller depending on your screen, so it now measures that by itself. Tested from 720p to 4K, 1440p, ultrawide, and in a window.
+- **Fixed:** "can't read the date" or "can't read the station" on tickets that are perfectly clear, mostly on 1440p screens and Macs.
+- **Fixed:** after drawing a box round a ticket in **Debug**, it could get stuck reading.
 
 ## 1.6.3 - 30 Dec 2026
 

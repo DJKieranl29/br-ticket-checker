@@ -74,6 +74,8 @@ class Timetable(threading.Thread):
         self.box = None                             # the game, while it can be seen
         self.cover = None                           # where our ticket machine is, if it's open
         self.extra = None                           # the debugger's share of the work
+        self.resized = 0                            # goes up when that changes, so an open ticket is read again
+        self.window, self.sized, self.sizes, self.measured, self.lost = None, False, None, -99.0, None  # working out how big the game draws things
         self.find, self.missed = False, -99.0       # asked to look for the timetable; when that last failed
         self.busy = False                           # a ticket is being read right now
         self.marks = []                             # what to highlight, as boxes on the screen
@@ -94,6 +96,28 @@ class Timetable(threading.Thread):
             self.missed = time.monotonic()
         self.find = False
 
+    def _size(self, grab, box):
+        """Work out how big the game draws its boxes, once for each size of window."""
+        window, place = (box[2] - box[0], box[3] - box[1]), settings["table"]
+        if window != self.window:
+            c.px = system.scale()
+            self.window, self.sized, self.sizes, self.measured, c.ui = window, False, None, -99.0, lens.guess(window[1])
+        if self.sized and self.lost and time.monotonic() - self.lost > 10:
+            self.sized, self.sizes, self.lost = False, None, None       # can't read it any more: has the size changed?
+        if self.sized or self.busy or time.monotonic() - self.measured < 4:
+            return False
+        z = lens.measure(grab, box, place)
+        # two goes must agree before anything changes, so one misread can't upset it
+        agree = z is not None and (bool(place) or self.sizes is not None and abs(z - self.sizes) < .02)
+        self.sizes, self.measured = z, time.monotonic() if z is None else self.measured
+        if not agree:
+            return False
+        self.sized, was, c.ui = True, c.ui, z
+        self.resized += z != was
+        if z != 1:
+            note(f"the game draws its boxes {z} times the usual size")
+        return z != was
+
     def run(self):
         grab, last = Grabber(), None
         while not self.stop.is_set():
@@ -107,6 +131,8 @@ class Timetable(threading.Thread):
                     self.reset.clear()
                     self.now, last = c.Schedule(), None
                     self.version += 1
+                if box and self._size(grab, box):
+                    last = None
                 area = c.table_area(box[2] - box[0], box[3] - box[1], settings["table"]) if box else None
                 img = frame(grab, box, "schedule", area=area) if box and not self.busy else None
                 # white writing only, so the view behind the box doesn't count as a change
@@ -114,7 +140,9 @@ class Timetable(threading.Thread):
                     if img else None
                 if img and (last is None or last.shape != text.shape or (last != text).sum() > 25):
                     new = copy.deepcopy(self.now)
-                    last = text if new.update(img, area) and new.settled else None
+                    seen = new.update(img, area)
+                    last = text if seen and new.settled else None
+                    self.lost = None if seen else self.lost or time.monotonic()
                     if (new.stops, new.complete) != (self.now.stops, self.now.complete):
                         self.version += 1
                     self.now = new
@@ -140,6 +168,22 @@ def new_passenger(boxes, sig, near, old):
     return bool(boxes and near) and not any(
         same_place(b, o, 16) or abs(x - y).mean() < 2.5
         for b, x in zip(boxes, sig) for o, y in zip(near, old))
+
+
+def spot(place, box, w, h, n=1):
+    """Where our panel goes, in Tk's units: clear of what the game shows there, however big it draws it."""
+    x0, y0, x1, y1 = box
+    W, H = (x1 - x0) * n, (y1 - y0) * n
+    k = (y1 - y0) / 1080
+    at = lambda part: (lens.scaled if c.ui != 1 else lens.usual)(part, W, H)
+    if place == "Top right":                        # between the clock and the coins
+        return x1 - int((W - at("points")[0]) / n + 8 * k) - w, y0 + int(4 * k)
+    # beside the list of valid tickets, never over it, and above the buttons if there's no room next to them
+    x, y = x1 - int((W - at("types")[0]) / n + 11 * k) - w, y1 - int(8 * k) - h
+    _, top, right, _ = at("buttons")
+    if x < x0 + right / n + 6 * k:
+        y = y0 + int(top / n - 32 * k * c.ui) - h
+    return max(x0, x), max(y0, y)
 
 
 def touches(b, game, other):
@@ -192,6 +236,7 @@ def worker(q, table, stop):
     c.warm_up()
     memo, near, done, opened, read_at, shown = {}, [], None, None, 0.0, None
     picked, fix, result = (None, "", []), False, None
+    resized = table.resized
     since, hinted = 0.0, ""                     # when this result came up, and the reminder on it
     locked, smart, gone = None, None, None      # locked: this ticket has had its one result
     while not stop.is_set():
@@ -239,6 +284,11 @@ def worker(q, table, stop):
                 time.sleep(.03)
                 continue
 
+            if resized != table.resized:                # what's been read of this ticket was from the wrong places
+                resized, fix = table.resized, bool(locked)
+                locked = done = result = opened = None
+                near, table.marks = [], []
+                memo.clear()
             touch(table, result)
             if table.watch and table.watch.blocking and settings["guard"]:
                 table.marks, table.busy, gone = [], False, None
@@ -566,7 +616,7 @@ def main(screen=None):
 
     def under(e):
         """What the mouse is over on the panel."""
-        x, y = e.x * system.scale(), e.y * system.scale()
+        x, y = e.x * system.sharp(), e.y * system.sharp()
         return next((name for name, (l, t, r, b) in state["hot"].items() if l <= x <= r and t <= y <= b), None)
 
     def click(e):
@@ -620,13 +670,10 @@ def main(screen=None):
             offer, route, flash, flag, (kind, title, why, box), part, place = item
             state["box"] = units(box) if box else state["box"]
             x0, y0, x1, y1 = state["box"]
-            k, n = (y1 - y0) / 1080 if y1 > y0 else 1, system.scale()
+            k, n = (y1 - y0) / 1080 if y1 > y0 else 1, system.sharp()
             pic, state["hot"] = panel.render(kind, title, [f"{a}: {b}" if a else b for a, b in why], part, k * n, flag=flag, trip=route, flash=flash, sell=offer)
             w, h = round(pic.width / n), round(pic.height / n)
-            if place == "Top right":                # between the clock and the coins
-                x, y = x1 - int(236 * k) - w, y0 + int(4 * k)
-            else:                                   # beside the list of valid tickets, never over it
-                x, y = x1 - int(154 * k) - w, y1 - int(8 * k) - h
+            x, y = spot(place, state["box"], w, h, system.scale())
             system.place(hwnd, x, y, w, h)
             system.show(face, hwnd, pic, panel.CLEAR)
         marks.show([units(m) for m in table.marks], state["box"])
