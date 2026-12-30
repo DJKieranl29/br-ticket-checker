@@ -701,8 +701,8 @@ def main(screen=None):
             n, k = system.sharp(), (y1 - y0) / 1080 * settings.SIZES[settings["driver_size"]]
             what = drive, state["box"], k, settings["driver_place"]
             if what != state["last"]:
-                if state["last"] == "hide" and settings["driver_sound"] and sound("near.wav").exists():
-                    system.play(sound("near.wav"))
+                if state["last"] == "hide" and settings["driver_sound"]:
+                    window.chime.play()
                 state["last"] = what
                 pic, state["hot"] = driver.card(drive, k * n)
                 w, h = round(pic.width / n), round(pic.height / n)

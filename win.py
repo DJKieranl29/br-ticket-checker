@@ -176,6 +176,13 @@ def play(path, loop=False):
                        | (winsound.SND_LOOP if loop else 0))
 
 
+def tune(path=None, aloud=True):
+    """Play a .wav or .mp3 once, or stop it if there's no path. True if it can be played. aloud=False only finds that out. Always call it from one thread."""
+    say = lambda what: ctypes.windll.winmm.mciSendStringW(what, None, 0, None)
+    say("close brtune")
+    return bool(path) and not say(f'open "{path}" type mpegvideo alias brtune') and (not aloud or not say("play brtune"))
+
+
 def hush():
     winsound.PlaySound(None, winsound.SND_PURGE)
 

@@ -3,16 +3,20 @@
 It goes by the box at the bottom right, which says what's next, when, and how far off it is.
 """
 import re
+import shutil
 import threading
 import time
 import traceback
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 import checker as c
 import lens
+import system
+from paths import DATA, sound
 from stations import stations
 from ui import font, glyph
 
@@ -227,6 +231,61 @@ class Driver(threading.Thread):
                 self.note(traceback.format_exc())
             far = self.next.get("miles")                # no hurry while it's a long way off
             self.stop.wait(1.5 if far is None or far > self.settings["driver_near"] + .3 else .7)
+
+
+class Chime:
+    """What plays when the card comes up: ours, or a sound of your own."""
+    KINDS, BIGGEST, LONGEST = (".wav", ".mp3"), 20, 15      # megabytes, seconds
+
+    def __init__(self, root, settings, folder=DATA):
+        self.root, self.settings, self.folder, self.stop = root, settings, Path(folder), None
+
+    def mine(self):
+        """Your own sound, or None."""
+        name = self.settings["driver_tune"]
+        file = self.folder / f"driver_sound{Path(name).suffix.lower()}"
+        return file if name and file.exists() else None
+
+    def play(self):
+        self.hush()
+        good = any(system.tune(f) for f in (self.mine(), sound("near.wav")) if f)
+        self.stop = self.root.after(self.LONGEST * 1000, self.hush)     # a whole song would go on past the station
+        return good
+
+    def hush(self):
+        if self.stop:
+            self.root.after_cancel(self.stop)
+            self.stop = None
+        system.tune()
+
+    def use(self, path):
+        """Keep a copy of this sound and use it. Returns what went wrong, or ""."""
+        path = Path(path)
+        kind = path.suffix.lower()
+        if kind not in self.KINDS:
+            return "It has to be a .wav or .mp3 file"
+        self.hush()
+        try:
+            if path.stat().st_size > self.BIGGEST << 20:
+                return f"That's too big. {self.BIGGEST} MB at most"
+            trial = self.folder / f"driver_trial{kind}"
+            shutil.copyfile(path, trial)
+            good = system.tune(trial, aloud=False)
+            system.tune()
+            if not good:
+                trial.unlink()
+                return "That file can't be played"
+            trial.replace(self.folder / f"driver_sound{kind}")
+        except OSError:
+            return "Couldn't open that file"
+        self.settings.set("driver_tune", path.name)
+        return ""
+
+    def ours(self):
+        self.hush()
+        self.settings.set("driver_tune", "")
+        for kind in self.KINDS:
+            (self.folder / f"driver_sound{kind}").unlink(missing_ok=True)
 
 
 WIDTH, CLEAR = 340, (1, 2, 3)

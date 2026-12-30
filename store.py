@@ -32,7 +32,7 @@ class Settings:
                 "colour": "Purple", "advice": True, "back": 30, "place": "Bottom right", "keys": True, "hint": True,
                 "guard": True, "sound_alarm": True, "updates": True, "summary": True, "scroll": True,
                 "mode": "Guard", "driver_near": .4, "driver_pass": True, "driver_platform": True, "driver_time": True, "driver_then": True,
-                "driver_sound": True, "driver_place": "By the next stop", "driver_size": "Normal", "driver_switch": True, "sell": False,
+                "driver_sound": True, "driver_tune": "", "driver_place": "By the next stop", "driver_size": "Normal", "driver_switch": True, "sell": False,
                 "table": [], "names": {}, "areas": {}}          # where the timetable is and what stations are called, if corrected
     COLOURS = {"Purple": "#a020ff", "Pink": "#ff2bd6", "Cyan": "#00d5ff", "Lime": "#8dff00"}
     PLACES = ("Bottom right", "Top right")

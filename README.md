@@ -108,7 +108,7 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 | Panel position | Bottom right or top right |
 | Say when to check tickets | The journey advice |
 | Mode | Guard or Driver. It asks each time it starts, and you can switch at any time |
-| Driver mode | How far from a station the card comes up (0.40 miles to start with), where it goes, its size, a chime, and what it shows |
+| Driver mode | How far from a station the card comes up (0.40 miles to start with), where it goes, its size, what it shows, and the sound. Choose your own .wav or .mp3 if you like |
 | Remind me to scroll the timetable | A message until every stop has been read |
 | Summary of the trip | The totals at the end of each route |
 | Stop me checking tickets while guarding | The alarm and covered button |

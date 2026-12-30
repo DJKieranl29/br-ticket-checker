@@ -2,12 +2,13 @@
 import tkinter as tk
 import re
 import webbrowser
-from tkinter import ttk
+from tkinter import filedialog, ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
 import checker as c
 import debug
+import driver
 import news
 import system
 import ui
@@ -192,6 +193,7 @@ class Window:
 
     def __init__(self, root, settings, journeys, times, new_train, tickets=None, updates=None, table=None, finder=None, restart=None):
         self.restart = restart
+        self.chime = driver.Chime(root, settings)
         self.root, self.settings, self.journeys, self.times, self.new_train = root, settings, journeys, times, new_train
         self.tickets, self.seen, self.only_wrong = tickets, None, False
         self.updates, self.table, self.finder = updates, table, finder
@@ -645,6 +647,34 @@ class Window:
         def switch(key, text):
             ui.Switch(row(text), lambda: s[key], lambda: s.set(key, not s[key])).pack(side="right")
 
+        def own():
+            """The row for a sound of your own."""
+            r = row("")
+            name = r.winfo_children()[0]
+            pick, test, ours = (ui.Button(r, t, size=9, padx=12, pady=5) for t in ("Choose a file", "Test", "Use the original"))
+
+            def paint(wrong=""):
+                mine = s["driver_tune"]
+                mine = mine if len(mine) < 44 else mine[:41] + "..."
+                name.config(text=wrong or (f"Your sound: {mine}" if mine else "Your own sound, a .wav or .mp3. It stops after 15 seconds"),
+                            fg="#ff8a8f" if wrong else self.INK)
+                for b in (ours, pick, test):
+                    b.pack_forget()
+                for b in (test, pick) + ((ours,) if mine else ()):
+                    b.pack(side="right", padx=(4, 0))
+
+            def choose():
+                path = filedialog.askopenfilename(parent=self.win, title="Choose a sound", filetypes=[("Sounds", "*.wav *.mp3")])
+                if path:
+                    wrong = self.chime.use(path)
+                    paint(wrong)
+                    if not wrong:
+                        self.chime.play()
+            pick.bind("<Button-1>", lambda e: choose())
+            test.bind("<Button-1>", lambda e: self.chime.play())
+            ours.bind("<Button-1>", lambda e: (self.chime.ours(), paint()))
+            paint()
+
         def choice(key, text, options, say=str):
             r, made = row(text), []
 
@@ -670,7 +700,8 @@ class Window:
         choice("driver_place", "Where it goes", s.SIDES)
         choice("driver_size", "Size", list(s.SIZES))
         switch("driver_pass", "Show it for stations you're only passing")
-        switch("driver_sound", "Chime when it comes up")
+        switch("driver_sound", "Play a sound when it comes up")
+        own()
         switch("driver_platform", "Show the platform")
         switch("driver_time", "Show when it's due, and how long you've got or how late you are")
         switch("driver_then", "Show the station after")

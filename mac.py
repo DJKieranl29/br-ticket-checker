@@ -230,6 +230,20 @@ def play(path, loop=False):
             s.play()
 
 
+_tune = []
+
+
+def tune(path=None, aloud=True):
+    """Play a .wav or .mp3 once, or stop it if there's no path. True if it can be played. aloud=False only finds that out."""
+    with _sound_lock, objc.autorelease_pool():
+        while _tune:
+            _tune.pop().stop()
+        s = NSSound.alloc().initWithContentsOfFile_byReference_(str(path), False) if path else None
+        if s:
+            _tune.append(s)
+        return bool(s) and (not aloud or bool(s.play()))
+
+
 def hush():
     with _sound_lock:
         for s in _sounds.values():

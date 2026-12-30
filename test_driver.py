@@ -189,4 +189,40 @@ for name in ("Leaton", "St Something Extremely Long Parkway International"):
         ok(f"card at {k}", abs(pic.width - 340 * k) < 2 and set(hot) == {"mode", "settings"}, pic.size, hot)
 pic, _ = driver.card({**n, "platform": "", "miles": None, "due": "", "left": None, "then": None, "part": None})
 ok("card with nothing on it", pic.height == 128)
+
+# ---------- a sound of your own ----------
+import shutil
+import tkinter as tk
+root = tk.Tk()
+root.withdraw()
+at = Path(tempfile.mkdtemp())
+s = Settings(at / "settings.json")
+played = []
+real_tune, system.tune = system.tune, lambda path=None, aloud=True: played.append(path) if path else None
+chime = driver.Chime(root, s, at)
+chime.play()
+ok("ours to start with", played and played[0].name == "near.wav", played)
+system.tune = real_tune
+mine = at / "My sound (1).wav"
+shutil.copyfile(driver.sound("scan.wav"), mine)
+can = system.tune(mine, aloud=False)
+system.tune()
+if can:
+    ok("your own is kept", chime.use(mine) == "" and s["driver_tune"] == mine.name and chime.mine().read_bytes() == mine.read_bytes())
+    mine.unlink()
+    ok("even if you delete the first one", Settings(s.path)["driver_tune"] and chime.mine().exists())
+    system.tune = lambda path=None, aloud=True: played.append(path) or True if path else None
+    played.clear()
+    chime.play()
+    ok("and it's what plays", played == [chime.mine()], played)
+    system.tune = real_tune
+else:
+    print("--   this computer has nothing to play sounds with")
+(at / "not.mp3").write_bytes(b"not a sound" * 50)
+was = s["driver_tune"]
+ok("one that isn't a sound is refused", chime.use(at / "not.mp3") and s["driver_tune"] == was and not (at / "driver_trial.mp3").exists())
+ok("so is the wrong kind", "wav" in chime.use(at / "song.txt") and "open" in chime.use(at / "gone.wav"))
+chime.ours()
+ok("back to ours", chime.mine() is None and not s["driver_tune"])
+root.destroy()
 print("failed:", bad)
