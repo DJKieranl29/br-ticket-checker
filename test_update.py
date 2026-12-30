@@ -65,7 +65,11 @@ ok("not from git: carries on", not U.Updater(d).apply())
 playing, on, restarts, stop = [True], [True], [], threading.Event()
 t = U.Checker(stop, lambda: on[0], lambda: playing[0], lambda: restarts.append(1), up, every=.5, idle=2)
 t.start()
-time.sleep(5)
+began = time.monotonic()
+while not t.ready and time.monotonic() < began + 40:       # a busy computer can take a while
+    time.sleep(.1)
+print(f"     found it in {time.monotonic() - began:.1f} s")
+time.sleep(3)                                           # longer than idle, so it would have restarted by now
 ok("while Roblox is open: found, but no restart", t.ready == newer and not restarts, t.said)
 playing[0], on[0] = False, False
 time.sleep(3.5)
