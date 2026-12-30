@@ -2,6 +2,12 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.9.2 - 30 Dec 2026
+
+- **New:** the driver card turns green at a platform, and shows when you leave and where's next.
+- **Fixed:** the last distance staying up once you've stopped, and the wrong station after "Then".
+- **Fixed:** half minutes, like 03:32½, not being read.
+
 ## 1.9.1 - 30 Dec 2026
 
 - **Fixed:** the driver card could show the station after next with the next station's miles, if it couldn't read the next one's time.

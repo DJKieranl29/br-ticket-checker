@@ -44,13 +44,22 @@ def then(at, clocks):
     return None
 
 
+HALF = "\u00bd"                           # half past the minute, which gets read as "1/2" or "h"
+
+
+def clock(text):
+    """"03:32", "03:32\u00bd" or "03:32:10" from what's been read, or "" if it isn't a time."""
+    m = re.fullmatch(r"(\d\d)\s?[:.]\s?(\d\d)(?:\s?[:.]\s?(\d\d)|(\s*(?:1/2|[^\d\s:.,-][^\d:]{0,2})))?", text.strip())
+    return "" if not m else f"{m[1]}:{m[2]}" + (f":{m[3]}" if m[3] else HALF if m[4] else "")
+
+
 def real(text):
     """A time of day, or "" if there's no such time."""
-    return text if re.fullmatch(r"([01]\d|2[0-3])(:[0-5]\d){1,2}", text) else ""
+    return text if re.fullmatch(r"([01]\d|2[0-3])(:[0-5]\d){1,2}" + HALF + "?", text) else ""
 
 
 def seconds(text):
-    return sum(int(n) * k for n, k in zip(text.split(":"), (3600, 60, 1)))
+    return sum(int(n) * k for n, k in zip(text.rstrip(HALF).split(":"), (3600, 60, 1))) + 30 * text.endswith(HALF)
 
 
 def understand(lines, k=1.0):
@@ -58,18 +67,20 @@ def understand(lines, k=1.0):
     or None if it isn't the driver's box. The miles are always to the top station, never to the one after "Then"."""
     at = sorted(((l[2].strip(), l[3][0] / k, (l[3][1] + l[3][3]) / 2 / k) for l in lines), key=lambda v: v[2])
     far = next((d for text, _, _ in at if (d := miles(text)) is not None), None)
-    clocks = [(y, x, re.sub(r"\D+", ":", text)) for text, x, y in at
-              if re.fullmatch(r"\d\d\s?[:.]\s?\d\d(\s?[:.]\s?\d\d)?", text)]
+    here = next((y for text, _, y in at if re.match(r"(?i)at\s?platform", text)), None)
+    if here is not None:                                # it says that instead of how far
+        far = 0.0
+    clocks = [(y, x, clock(text)) for text, x, y in at if clock(text)]
     now = next((text for _, _, text in clocks if len(text) == 8), "")
-    clocks = [v for v in clocks if len(v[2]) == 5]
+    clocks = [v for v in clocks if len(v[2]) < 8]
     if not clocks and not now and far is None:
         return None
-    left = [(text, y) for text, x, y in at if len(c.norm(text)) > 2 and not re.match(r"[\d:. ]+$", text) and miles(text) is None
+    left = [(text, y) for text, x, y in at if len(c.norm(text)) > 2 and not re.match(r"(?i)expt", text) and not re.match(r"[\d:. ]+$", text) and miles(text) is None
             and (not clocks or x < max(v[1] for v in clocks) - 40)]
     split = next((y for text, y in left if re.match(r"(?i)then\b", text)), None)
     if split is None:                                   # that line wasn't read: way, station and platform come before it
         split = left[3][1] - 7 if len(left) > 3 else 999
-    foot = next((y for text, _, y in at if miles(text) is not None), None)
+    foot = here if here is not None else next((y for text, _, y in at if miles(text) is not None), None)
     if foot is not None:                                # the one after is right above the miles, the next one isn't
         split = min(split, foot - 45)
     top = [v for v in left if v[1] < split]
@@ -84,7 +95,7 @@ def understand(lines, k=1.0):
     down = name[1]
     return {"way": next((text for text, y in reversed(top) if -24 < y - down < -8), ""), "name": proper(name[0])[0],
             "platform": next((m[1] for text, y in top if 8 < y - down < 26 and (m := re.match(r"(?i)platform\s*(\w+)", text))), ""),
-            "due": real(row[2]) if row else "", "miles": far, "now": real(now), "at": down,
+            "due": real(row[2]) if row else "", "miles": far, "here": here is not None, "now": real(now), "at": down,
             "then": then(at, [v for v in clocks if v[0] > split]) if split < 999 else None}
 
 
@@ -113,10 +124,16 @@ def straight(pic, down, k):
     page.paste(upright(line), (0, line.height // 2))
     for scale in (1, .75):
         for l in c.ocr(page if scale == 1 else page.resize((int(page.width * scale), int(page.height * scale)), Image.LANCZOS), scale=1, invert=True):
-            m = re.search(r"(\d\d)\s?[:.]\s?(\d\d)$", l[2].strip())
-            if m and real(f"{m[1]}:{m[2]}"):
-                return f"{m[1]}:{m[2]}"
+            m = re.search(r"\d\d\s?[:.]\s?\d\d\D{0,2}(1/2)?$", l[2].strip())
+            if m and real(clock(m[0])):
+                return clock(m[0])
     return ""
+
+
+def what(way):
+    """Whether you're passing it, leaving it or stopping there."""
+    way = way.lower()
+    return "pass" if "pass" in way else "leave" if "depart" in way else "stop"
 
 
 def look(grab, box):
@@ -165,6 +182,8 @@ class Driver(threading.Thread):
             self.seen = now
             if got["name"] != self.next.get("name"):
                 self.near, self.next = False, {}
+            elif got["way"] and what(got["way"]) != what(self.next["way"]):
+                self.next = {}                          # you've got there, so none of the old times count
             # one it can't read shouldn't make the card jump about, so keep the last
             keep = {k: self.next.get(k) for k in ("miles", "then", "platform", "way", "due") if got[k] in (None, "")}
             self.next = {**got, **{k: v for k, v in keep.items() if v is not None}}
@@ -188,10 +207,11 @@ class Driver(threading.Thread):
         if not self.on or self.clock() - self.open > self.GONE:
             return None                                 # not in driver mode, or the game can't be seen
         s, n = self.settings, self.next
-        passing = "pass" in (n.get("way") or "").lower()
+        doing = what(n.get("way") or "")
+        passing = doing == "pass"
         if not n or not self.near or passing and not s["driver_pass"]:
             return "hide"
-        return {"name": n["name"], "passing": passing, "platform": n["platform"] if s["driver_platform"] else "", "miles": n["miles"],
+        return {"name": n["name"], "passing": passing, "here": n["here"], "leaving": doing == "leave", "platform": n["platform"] if s["driver_platform"] else "", "miles": n["miles"],
                 "due": n["due"] if s["driver_time"] else "", "left": self.left() if s["driver_time"] else None,
                 "then": n["then"] if s["driver_then"] else None,
                 "part": None if n["miles"] is None else round(min(1, max(0, 1 - n["miles"] / s["driver_near"])), 2)}
@@ -211,7 +231,7 @@ class Driver(threading.Thread):
 
 WIDTH, CLEAR = 340, (1, 2, 3)
 BACK, LINE, INK, SOFT, FAINT = (20, 22, 30), (44, 48, 62), (244, 246, 250), (168, 175, 192), (112, 119, 138)
-STOP, PASS, LATE = (255, 178, 56), (96, 165, 250), (255, 122, 128)
+STOP, PASS, HERE, LATE = (255, 178, 56), (96, 165, 250), (74, 208, 137), (255, 122, 128)
 
 
 def far(m):
@@ -231,16 +251,16 @@ def card(n, k=1.0):
     tall = 128 + 30 * foot
     W, H = round(WIDTH * z), round(tall * z)
     img = Image.new("RGB", (W, H), BACK)
-    d, ink = ImageDraw.Draw(img), PASS if n["passing"] else STOP
+    d, ink = ImageDraw.Draw(img), PASS if n["passing"] else HERE if n["here"] else STOP
     p = lambda *v: tuple(x * z for x in v)
     text = lambda x, y, s, f, fill, side="l": d.text(p(x, y), s, font=f, fill=fill, anchor=side + "m")
     d.rectangle(p(0, 0, 5, tall), fill=ink)
-    text(20, 19, "PASSING" if n["passing"] else "NEXT STOP", font("semi", 11 * z), ink)
+    text(20, 19, "PASSING" if n["passing"] else "AT THE PLATFORM" if n["here"] else "LEAVING" if n["leaving"] else "NEXT STOP", font("semi", 11 * z), ink)
     hot = {}
     for name, sign, x in (("mode", "\ue8ab", WIDTH - 44), ("settings", "\ue713", WIDTH - 19)):
         glyph(d, p(x, 19), sign, 12 * z, FAINT, BACK)
         hot[name] = tuple(int(v * k) for v in (x - 12, 6, x + 12, 32))
-    away = far(n["miles"])
+    away = "" if n["here"] else far(n["miles"])
     big = font("semi", 19 * z)
     text(WIDTH - 16, 47, away, big, INK, "r")
     text(20, 47, n["name"], fits(n["name"], "semi", 19 * z, (WIDTH - 50) * z - big.getlength(away)), INK)
@@ -253,7 +273,7 @@ def card(n, k=1.0):
         text(x + 8, 72, label, small, INK)
         x += w + 10
     if n["due"]:
-        text(x, 72, f"Due {n['due']}", small, SOFT)
+        text(x, 72, ("Leaves " if n["leaving"] else "Due ") + n["due"], small, SOFT)
     if n["left"] is not None:
         s = int(abs(n["left"]))
         text(WIDTH - 16, 72, f"{s // 60}:{s % 60:02d} " + ("late" if n["left"] < 0 else "to go"), font("semi", 13 * z), LATE if n["left"] < 0 else SOFT, "r")
@@ -271,7 +291,7 @@ def card(n, k=1.0):
         d.line(p(16, 126, WIDTH - 16, 126), fill=LINE, width=max(1, round(z)))
         end = " \u00b7 ".join(x for x in (f"P{platform}" if platform else "", due) if x)
         text(WIDTH - 16, 142, end, font("text", 12 * z), SOFT, "r")
-        said = f"Then {name}"
+        said = "Then it leaves" if name == n["name"] else f"Then {name}"
         text(20, 142, said, fits(said, "text", 12 * z, (WIDTH - 110) * z), SOFT)
     out = img.resize((round(W / 3), round(H / 3)), Image.LANCZOS)
     # cut out with hard edges: see-through needs the exact clear colour, not a blend with it

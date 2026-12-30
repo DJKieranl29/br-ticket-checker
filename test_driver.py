@@ -82,6 +82,20 @@ ok("any of up to 3 lines missing: never the wrong station", not wrong, len(wrong
 got = driver.understand([l for l in whole if l[2] != "03:03"])
 ok("its time missing: still the top one", got["name"] == "Victoria Docks" and got["miles"] == .91 and got["then"][0] == "Leaton", got)
 
+# ---------- stood at a platform: no miles, half minutes, and when you're now expected to leave ----------
+for text, want in (("03:32 h", "03:32\u00bd"), ("03:32 1/2", "03:32\u00bd"), ("03:321/2", "03:32\u00bd"), ("03:32 \u00bd", "03:32\u00bd"), ("03:32", "03:32"),
+                   ("02:59:14", "02:59:14"), ("Expt. 03:35", ""), ("Leaton", "")):
+    ok(f"time {text!r}", driver.clock(text) == want, driver.clock(text))
+ok("half a minute is 30 seconds", driver.seconds("03:32\u00bd") - driver.seconds("03:32") == 30)
+stood = [word("Depart", 8, 16), word("Victoria Docks", 8, 30), word("03:31", 221, 30, 38), word("Platform 4", 8, 47), word("Expt. 03:35 1/2", 174, 48, 82),
+         word("Then pass", 8, 67), word("Leaton - P2", 8, 83), word("03:32 h", 211, 83, 48), word("At Platform", 8, 106, 73), word("03:35:45", 190, 107, 70)]
+got = driver.understand(stood)
+ok("at the platform", got["here"] and got["way"] == "Depart" and got["name"] == "Victoria Docks" and got["due"] == "03:31" and got["platform"] == "4", got)
+ok("with the right one after", got["then"] == ("Leaton", "2", "03:32\u00bd"), got["then"])
+wrong = [gone for n in range(4) for gone in combinations(range(10), n)
+         if (driver.understand([l for i, l in enumerate(stood) if i not in gone]) or {}).get("name") not in (None, "Victoria Docks")]
+ok("never the wrong station there either", not wrong, len(wrong), [[stood[i][2] for i in g] for g in wrong[:6]])
+
 # ---------- moved somewhere else, and drawn round ----------
 moved = cab(W, H, 1.2, at=(300, 500))
 
@@ -116,7 +130,7 @@ from pathlib import Path
 s = Settings(Path(tempfile.mkdtemp()) / "settings.json")
 t = [100.0]
 D = driver.Driver(None, None, None, s, print, lambda: t[0], lambda: datetime(2026, 12, 30, 3, 0, 0))
-see = lambda far, name="Leaton", way="Stop", now="": D.take({"way": way, "name": name, "platform": "2", "due": "03:03", "miles": far,
+see = lambda far, name="Leaton", way="Stop", now="": D.take({"way": way, "name": name, "platform": "2", "due": "03:03", "miles": far, "here": False,
                                                             "now": now, "then": ("Worham", "1", "03:09")}, box)
 see(.2)
 ok("as a guard: never", D.says() is None)
@@ -152,6 +166,16 @@ ok("shows only what you want", not got["platform"] and not got["due"] and got["l
 ok("settings are kept", Settings(s.path)["driver_near"] == 1.0 and Settings(s.path)["mode"] == "Driver")
 s.path.write_text('{"mode": "Pilot", "driver_near": 7.5}')
 ok("silly ones aren't", Settings(s.path)["driver_near"] == .4 and Settings(s.path)["mode"] == "Guard")
+s.set("driver_time", True)
+s.set("driver_then", True)
+put = lambda way, far, here, then: D.take({"way": way, "name": "Leaton", "platform": "2", "due": "03:03", "miles": far, "here": here, "now": "", "then": then}, box)
+put("Arrive", .03, False, ("Leaton", "2", "03:05"))
+ok("nearly there", D.says()["miles"] == .03 and not D.says()["here"])
+put("Depart", 0.0, True, None)
+got = D.says()
+ok("there: the old miles and times are gone", got["here"] and got["leaving"] and got["miles"] == 0 and got["then"] is None, got)
+put("Depart", 0.0, True, ("Worham", "1", "03:09"))
+ok("and what's after", D.says()["then"][0] == "Worham")
 t[0] += 5
 D.take(None, box)
 ok("out of the cab: hidden", D.says() == "hide")
@@ -159,7 +183,7 @@ t[0] += 5
 ok("game gone: as usual", D.says() is None)
 
 for name in ("Leaton", "St Something Extremely Long Parkway International"):
-    n = {"name": name, "passing": False, "platform": "2", "miles": .4, "due": "03:03", "left": -65, "then": ("Worham", "1", "03:09"), "part": 0.0}
+    n = {"name": name, "passing": False, "here": False, "leaving": False, "platform": "2", "miles": .4, "due": "03:03", "left": -65, "then": ("Worham", "1", "03:09"), "part": 0.0}
     for k in (.6, 1, 2.5):
         pic, hot = driver.card(n, k)
         ok(f"card at {k}", abs(pic.width - 340 * k) < 2 and set(hot) == {"mode", "settings"}, pic.size, hot)

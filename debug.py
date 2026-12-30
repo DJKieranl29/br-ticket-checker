@@ -89,7 +89,7 @@ def check(part, grab, box):
         got, at = driver.look(grab, box), whole(lens.usual(part, W, H))
         if not got:
             return "Can't see what's next. It only shows while you're driving. If it's there, press Draw it.", BAD, at
-        far = f"{got['miles']:.2f} miles" if got["miles"] is not None else "can't read how far"
+        far = "at the platform" if got["here"] else f"{got['miles']:.2f} miles" if got["miles"] is not None else "can't read how far"
         return f"Read: {got['name']}, {got['due']}, {far}.", GOOD if got["miles"] is not None else SOSO, at
     rect = trip.Watch.score_at(W, H)
     n = trip.points(lens.see(grab, box, part, rect))
