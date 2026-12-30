@@ -176,6 +176,12 @@ got = D.says()
 ok("there: the old miles and times are gone", got["here"] and got["leaving"] and got["miles"] == 0 and got["then"] is None, got)
 put("Depart", 0.0, True, ("Worham", "1", "03:09"))
 ok("and what's after", D.says()["then"][0] == "Worham")
+t[0] += 9
+D.looking = True
+ok("a slow computer: still up while it's reading", D.says() != "hide" and D.says() is not None)
+D.looking = False
+D.take(None, box)
+ok("and one slow miss doesn't lose it", D.says()["name"] == "Leaton")
 t[0] += 5
 D.take(None, box)
 ok("out of the cab: hidden", D.says() == "hide")

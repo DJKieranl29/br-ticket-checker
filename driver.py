@@ -168,7 +168,8 @@ class Driver(threading.Thread):
         self.stop, self.grabber, self.game_box, self.settings, self.note = stop, grabber, game_box, settings, note
         self.clock, self.today = clock, today
         self.seen, self.next, self.box, self.open, self.ahead = -99.0, {}, None, -99.0, 0
-        self.near = False
+        self.near = self.looking = False                # looking: reading it now, which is slow on some computers
+        self.missed = 0                                 # looks in a row that didn't find it
 
     @property
     def on(self):
@@ -183,7 +184,7 @@ class Driver(threading.Thread):
         now = self.clock()
         self.box, self.open = box, now
         if got:
-            self.seen = now
+            self.seen, self.missed = now, 0
             if got["name"] != self.next.get("name"):
                 self.near, self.next = False, {}
             elif got["way"] and what(got["way"]) != what(self.next["way"]):
@@ -196,8 +197,10 @@ class Driver(threading.Thread):
             if got["miles"] is not None:
                 far = self.settings["driver_near"]      # a little slack, so it can't flicker at the edge
                 self.near = got["miles"] <= far + (.02 if self.near else .0001)
-        elif now - self.seen > self.GONE:
-            self.near, self.next = False, {}
+        else:
+            self.missed += 1
+            if self.missed > 1 and now - self.seen > self.GONE:
+                self.near, self.next = False, {}
 
     def left(self):
         """Seconds until it's due by the game's clock, below zero when late. None if that makes no sense."""
@@ -208,7 +211,7 @@ class Driver(threading.Thread):
 
     def says(self):
         """None when the ordinary panel should show, "hide", or what to put on the card."""
-        if not self.on or self.clock() - self.open > self.GONE:
+        if not self.on or not self.looking and self.clock() - self.open > self.GONE:
             return None                                 # not in driver mode, or the game can't be seen
         s, n = self.settings, self.next
         doing = what(n.get("way") or "")
@@ -226,7 +229,11 @@ class Driver(threading.Thread):
             try:
                 box = self.game_box() if self.on else None
                 if box:
-                    self.take(look(grab, box), box)
+                    self.box, self.looking = box, True
+                    try:
+                        self.take(look(grab, box), box)
+                    finally:
+                        self.looking = False
             except Exception:
                 self.note(traceback.format_exc())
             far = self.next.get("miles")                # no hurry while it's a long way off
