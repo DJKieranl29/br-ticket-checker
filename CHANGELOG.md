@@ -2,6 +2,10 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.6.3 - 30 Dec 2026
+
+- **New:** a **Restart** button at the top right of the window (press the cog).
+
 ## 1.6.2 - 30 Dec 2026
 
 - **Fixed:** on trains where the guard panel is at the top of the screen, messages like "Doors open" are lower down. It now looks there too.

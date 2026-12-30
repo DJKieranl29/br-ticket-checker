@@ -68,6 +68,7 @@ Smartcards: tap the card to scan it first. It then reads the details that pop up
 | **Wrong?** on the panel | Marks the ticket you're on as one the checker got wrong. Click again to undo |
 | **Cog** on the panel | Opens tickets, journeys, timings and settings |
 | **X** on the panel | Closes the checker |
+| **Restart** at the top of the window | Closes the checker and opens it again |
 
 Q and E only work with the game in front and a ticket open. Wait for the result before pressing E. Don't type in the game's chat with a ticket open.
 

@@ -44,10 +44,12 @@ def selftest():
 def main():
     if "--selftest" in sys.argv:
         sys.exit(selftest())
+    # --update: put the update in, even with automatic ones off. --restart: just the Restart button
     restarted, updated = "--update" in sys.argv, "--updated" in sys.argv
+    waits = restarted or updated or "--restart" in sys.argv      # the last copy may still be closing
     update.say("Starting...")
     # a second copy would press the buttons twice
-    if not system.alone(15 if restarted or updated else 0):
+    if not system.alone(15 if waits else 0):
         update.say()
         system.message("The ticket checker is already open.")
         return

@@ -555,11 +555,12 @@ def main(screen=None):
         table.watch.trip.forget()
         table.journeys.finish()
 
-    again = []                                          # set to restart, which is when an update goes in
-    updates = update.Checker(stop, lambda: settings["updates"], lambda: bool(system.playing()), lambda: again.append(1))
+    again = []                                          # set to restart: how to start the next copy
+    updates = update.Checker(stop, lambda: settings["updates"], lambda: bool(system.playing()), lambda: again.append("--update"))
     updates.start()
     finder = debug.Debug(root, settings, table, Highlights.CLEAR)
-    window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates, table, finder)
+    window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates, table, finder,
+                          lambda: again.append("--restart"))
     machine = sell.Machine(root, lambda at: setattr(table, "cover", at))
     state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None, "since": None}
 
@@ -639,7 +640,7 @@ def main(screen=None):
     root.mainloop()
     stop.set()
     if again:
-        update.relaunch()
+        update.relaunch(again[0])
 
 
 if __name__ == "__main__":

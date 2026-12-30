@@ -202,7 +202,8 @@ class Window:
     """Journeys, timings and settings. An ordinary window, so it can sit on another monitor."""
     BG, CARD, INK, SOFT, HOT = "#14161c", "#1e212b", "#f4f6fa", "#a9b0c0", "#8a5cff"
 
-    def __init__(self, root, settings, journeys, times, new_train, tickets=None, updates=None, table=None, finder=None):
+    def __init__(self, root, settings, journeys, times, new_train, tickets=None, updates=None, table=None, finder=None, restart=None):
+        self.restart = restart
         self.root, self.settings, self.journeys, self.times, self.new_train = root, settings, journeys, times, new_train
         self.tickets, self.seen, self.only_wrong = tickets, None, False
         self.updates, self.table, self.finder = updates, table, finder
@@ -250,6 +251,10 @@ class Window:
         st.configure("TFrame", background=self.CARD)
         book = ttk.Notebook(w)
         book.pack(fill="both", expand=True, padx=8, pady=(0, 10))
+        if self.restart:                            # at the end of the tabs, so it's there on all of them
+            b = tk.Label(w, text="Restart", font=system.ui("semi", 10), bg="#343948", fg=self.INK, padx=14, pady=5, cursor="hand2")
+            b.bind("<Button-1>", lambda e: (b.config(text="Restarting..."), b.unbind("<Button-1>"), b.after(150, self.restart)))
+            b.place(relx=1, x=-14, y=12, anchor="ne")
         w.update_idletasks()
         system.dark_bar(w)
         badge = Image.new("RGBA", (64, 64))
