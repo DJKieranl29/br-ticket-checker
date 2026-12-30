@@ -9,7 +9,7 @@ GREEN, RED = (117, 240, 117), (250, 120, 125)
 
 
 def screen(ticket=True, dest=("MRF", "MEREFORD"), day="29 Dec 2026", kind="Anytime Day Return", label="VALID ON",
-           rejecting=False, message=""):
+           rejecting=False, message="", left=0):
     im = Image.new("RGB", (1920, 1080), (24, 27, 32))
     d = ImageDraw.Draw(im)
     for i in range(0, 1920, 160):                           # something behind it all
@@ -23,11 +23,13 @@ def screen(ticket=True, dest=("MRF", "MEREFORD"), day="29 Dec 2026", kind="Anyti
     text(44, 884, "Schedule", 15, face="semi")
     text(12, 908, "Tester's train", 13, face="semi")
     d.line((18, 934, 18, 1062), fill="white", width=2)
-    for i, (name, at) in enumerate(STOPS):
-        y, r = 934 + 32 * i, 6 if i == 0 else 4
+    for i, (name, at) in enumerate(STOPS):              # left: how many stops are behind us, crossed out
+        y, r = 934 + 32 * i, 6 if i <= left else 4
         d.ellipse((18 - r, y - r, 18 + r, y + r), fill="white")
         text(32, y - (6 if i == 4 else 0), name, 13)
         text(204, y, at, 13, at="rm")
+        if i < left:
+            d.line((32, y, 32 + font("text", 13).getlength(name), y), fill="white")
     text(40, 1068, "Terminate", 10)
     # what's valid, bottom right
     d.rounded_rectangle((1777, 923, 1912, 1073), 8, fill=(45, 47, 60))

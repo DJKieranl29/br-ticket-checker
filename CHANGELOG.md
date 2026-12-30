@@ -2,6 +2,11 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.6.2 - 30 Dec 2026
+
+- **Fixed:** on trains where the guard panel is at the top of the screen, messages like "Doors open" are lower down. It now looks there too.
+- **Fixed:** it could end up a stop behind. It now follows the stops the game crosses out, so if it misses one it puts itself right.
+
 ## 1.6.1 - 30 Dec 2026
 
 - **Fixed:** a ticket could be called invalid if the end of its type was cut off, like "Anytime Day Retur".

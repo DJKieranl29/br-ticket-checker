@@ -770,7 +770,9 @@ class Schedule:
         self.top = self.bottom = self.fits = False
         self.unreadable = set()
         self.links = set()                  # pairs of stops seen directly next to each other
-        self.current = None                 # the stop with the big dot: where we are, or next once moving
+        self.current = None                 # where we are, or the next stop once moving
+        self._said = None                   # what the crossed-out stops said last time
+        self.settled = True                 # False when it needs a second look to be sure
 
     @property
     def stops(self):
@@ -886,11 +888,11 @@ class Schedule:
                     if len(norm(s)) > 2 and not (train and same(s, train, 80)):    # that's whose train it is
                         yield self._right(s)
 
-        found = {}
+        found, done = {}, {}
         for t, y in times.items():
             clean = next(names(plain, y), None)
             reads = {n for ls in struck for n in names(ls, y)}
-            crossed = self._crossed(g, k, y)
+            crossed = done[t] = self._crossed(g, k, y)
             every = lambda: reads | ({clean} if clean else set())
             name, sure = stations.find(every(), crossed)
             if not sure and (crossed or not clean) and len(self.rows.get(t, Stop("")).reads) < 3:
@@ -934,6 +936,15 @@ class Schedule:
                      "missed": [up + cut + y for y in missed]}
         big = [t for t, y in times.items() if self._dot(g, k, y) > 10 * k]
         self.current = big[0] if len(big) == 1 and big[0] in self.rows else None
+        # Stops are crossed out as the train leaves them, so the first one that isn't is where we are.
+        # Two looks must agree, and the crossed ones must all come first.
+        order = [done[t] for _, t in rows]
+        n = sum(order)
+        said = rows[n][1] if 0 < n < len(rows) and all(order[:n]) and (rows[n - 1][1], rows[n][1]) in self.links else None
+        self.settled = said == self._said
+        if said is not None:
+            self.current = said if said == self._said and said in self.rows else None
+        self._said = said
         if fits and found:
             self.top = self.bottom = not missed
             return True

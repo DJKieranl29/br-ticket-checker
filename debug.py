@@ -79,7 +79,7 @@ def check(part, grab, box):
             return "Only sees some of the buttons. Press Draw it.", SOSO, whole(rect)
         return f"Read: Cancel and {go[0]}.", GOOD, whole(rect)
     if part == "message":
-        rect = trip.Watch.where(W, H)
+        rect = trip.Watch.places(grab, box)[0]
         text = trip.Watch.read(lens.see(grab, box, part, rect))
         return ((f"Read: {text}", GOOD) if text else
                 ("Nothing there now. It only shows at stations, so try again when it does.", SOSO)) + (whole(rect),)

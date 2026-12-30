@@ -20,6 +20,12 @@ sched = c.Schedule()
 sched.update(screen())
 ok("timetable", [c.look(n) for n in sched.ordered()] == [c.look(n) for n, _ in STOPS], sched.ordered())
 ok("timetable: whole and at the first stop", sched.complete and sched.current == 379, sched.complete, sched.current)
+for left in range(1, len(STOPS)):
+    s, want = c.Schedule(), int(STOPS[left][1][:2]) * 60 + int(STOPS[left][1][3:])
+    s.update(screen(left=left))
+    once = s.settled
+    s.update(screen(left=left))
+    ok(f"{left} crossed out: next is {STOPS[left][0]}, after a second look", not once and s.settled and s.current == want, s.current, want)
 rules = c.read_rules(screen())
 ok("valid types", [c.norm(a) for a in rules.allowed] == ["anytime", "offpeak"] and not rules.first_area, rules)
 ok("valid dates", str(rules.today) == "2026-12-29" and str(rules.returns_until) == "2027-01-27", rules)
@@ -47,6 +53,18 @@ for rejecting in (False, True):
     ok(f"buttons, {'reject' if rejecting else 'accept'}", c.ticket_prompt(im) and e and q and abs(at[0] + (e[1][0] + e[1][2]) / 2 - 1015) < 30, labels)
 pic = screen(ticket=False, message="Doors open").crop(trip.Watch.where(1920, 1080))
 ok("message at the top", trip.cue(trip.Watch.read(pic)) == trip.OPEN, trip.Watch.read(pic))
+full = (0, 0, 1920, 1080)
+ok("no guard panel: only the usual place", trip.Watch.places(screen(ticket=False, message="Doors open").crop, full) == [trip.Watch.where(1920, 1080)])
+for half, low in ((201, 198), (150, 230)):              # the guard panel at the top pushes the message down
+    from PIL import ImageDraw
+    im, top = screen(ticket=False), screen(ticket=False, message="Doors open").crop((860, 25, 1060, 75))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((960 - half, 67, 960 + half, low), 4, fill=(85, 85, 85))
+    for x in (-half + 42, 0, half - 42):
+        d.ellipse((960 + x - 26, 98, 960 + x + 26, 150), fill=(180, 30, 35))
+    im.paste(top, (860, low + 8))
+    said = trip.Watch.read(im.crop(trip.Watch.places(im.crop, full)[0]))
+    ok(f"message under a guard panel {half * 2} wide", trip.cue(said) == trip.OPEN, said, trip.Watch.panel(im.crop, full))
 ok("no ticket open", not c.ticket_prompt(screen(ticket=False)))
 # a timetable drawn somewhere else, at another size
 for size, x, low in ((1.3, 0, 0), (.7, 0, 0), (1.15, 60, 30)):

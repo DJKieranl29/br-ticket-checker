@@ -18,6 +18,8 @@ def ok(what, good, *more):
 
 for text, want in (("T Unlock Doors", T.OPENING), ("R Open Local", T.OPENING), ("Doors open", T.OPEN),
                    ("Watch for hazards Wait until train has cleared the station", T.LEAVING), ("Doors 0pen", T.OPEN),
+                   ("T Close Doors", T.CLOSING), ("T Close D@rs", T.CLOSING), ("Doors Closing Wait for doors to close", T.CLOSING),
+                   ("Wait for Driver Driver is unlocking doors", T.OTHER), ("Local Door Closing Wait for local door to close", T.OTHER),
                    ("", None), ("4.", None), ("Buzz the driver", T.OTHER),
                    ("Doors open Waiting for driver to choose a route.", T.OPEN)):
     ok(f"message {text!r}", T.cue(text) == want, T.cue(text))
@@ -149,6 +151,32 @@ s.play((T.LEAVING, 5))
 ok("a long wait for the off isn't saved", not s.times.data["guarding"] and s.journeys.all[0]["stops"][0]["guarding"] is None, s.times.data)
 s.play((None, 60), (T.OTHER, 5), (T.OPEN, 10))
 ok("run timed by the dot, though off timetable", list(s.times.data["runs"]) == ["Worham > Fleetwood"], s.times.data)
+S.current = None
+
+# "Doors open" is never seen at Rowton, as really happened
+(tmp / "close").mkdir()
+s = Sim(tmp / "close")
+s.play((None, 3), *STOP, (None, 70), (T.OTHER, 20), (T.CLOSING, 6), (None, 8), (T.LEAVING, 5), (None, 40))
+ok("Close Doors is proof of a stop too", s.trip.at == 38 and "Belmond Green" in s.says()[1], s.trip.at, s.says())
+(tmp / "miss").mkdir()
+s = Sim(tmp / "miss")
+S.current = 36
+s.play((None, 3), *STOP)
+S.current = 38
+s.play((None, 70), (T.OTHER, 20), (None, 10), (T.LEAVING, 5))
+left = s.t - 4.5
+ok("a stop missed altogether: still thinks it's coming up", s.trip.at == 36)
+S.current = 43                                  # the game crosses Rowton out
+s.play((None, 30))
+ok("puts itself right once it's crossed out", s.trip.at == 38 and "Belmond Green" in s.says()[1], s.trip.at, s.says())
+ok("and counts from when it really left", abs(s.trip.since - left) < 1, s.trip.since, left)
+ok("the journey has the missed stop once", [x["name"] for x in s.journeys.all[0]["stops"]] == ["Fleetwood", "Rowton"], s.journeys.all[0]["stops"])
+ok("no made-up run is saved", not s.times.data["runs"], s.times.data)
+s.play((None, 60 * 2.5), (T.OPEN, 10), (None, 20), (T.LEAVING, 2))
+ok("the next stop is right, though the crossing lags behind", s.trip.at == 43, s.trip.at)
+S.current = 38                                  # the timetable was covered, so that's old news
+s.play((None, 5))
+ok("never goes backwards", s.trip.at == 43, s.trip.at)
 S.current = None
 (tmp / "turn").mkdir()
 s = Sim(tmp / "turn", 45.0)

@@ -23,17 +23,17 @@ from store import load, save
 
 SHORT = 75          # a run shorter than this isn't worth starting checks on
 GUARDING = 50       # until we've timed some
-OPENING, OPEN, LEAVING, OTHER = "opening", "open", "leaving", "other"
+OPENING, OPEN, CLOSING, LEAVING, OTHER = "opening", "open", "closing", "leaving", "other"
 CUES = ((LEAVING, ("cleared the station", "wait until train has")), (OPEN, ("doors open",)),
-        (OPENING, ("unlock doors", "open local")))
+        (OPENING, ("unlock doors", "open local")), (CLOSING, ("close doors", "doors closing")))
 
 
 def cue(text):
     """Which step of the guarding procedure the message at the top is about, or None."""
-    t = c.look(text)
+    t = c.look(text.replace("@", "oo"))                 # "Doors" often comes out as "D@rs"
     if len(t) < 4:
         return None
-    return next((kind for kind, says in CUES if len(t) > 6 and any(
+    return next((kind for kind, says in CUES if len(t) > 6 and not (kind == CLOSING and c.look("local") in t) and any(
         fuzz.partial_ratio(c.look(s), t) >= 84 for s in says)), OTHER)
 
 
@@ -126,6 +126,7 @@ class Trip:
         self.at = None                      # timetable minute of the stop we're at, or last left
         self.since = self.pending = self.cue_at = self.looked = None
         self.minute = 0
+        self.cleared = None                 # when the train was last seen pulling away
         self.free = False                   # waiting to set off, so tickets can be checked
         self.exact, self.pending_exact, self.delay, self.last_run = False, False, 0, None
 
@@ -144,12 +145,34 @@ class Trip:
         """The stop we're at: the next one if the time fits, else whichever is due about now."""
         due = minute - self.delay
         after = self._next(sched, self.at) if self.state == "running" else None
-        if sched.current is not None and (self.state != "running" or sched.current != self.at):
+        if sched.current is not None and (self.state != "running" or self._ahead(sched, self.at, sched.current)):
             return sched.current
         if after is not None and abs(self._gap(after, due)) <= 3:
             return after
         near = min(sched.rows, key=lambda t: abs(self._gap(t, minute)), default=None)
         return near if near is not None and abs(self._gap(near, minute)) <= 4 else None
+
+    @staticmethod
+    def _ahead(sched, a, b):
+        """True if stop b comes after stop a, or a isn't on this timetable."""
+        ts = sched._times()
+        return b in ts and (a not in ts or ts.index(b) > ts.index(a))
+
+    def _catch_up(self, sched, now, minute):
+        """Put right a stop we missed: the timetable crosses each one out as the train leaves it."""
+        ts, cur = sched._times(), sched.current
+        if self.state != "running" or self.at not in ts or cur not in ts[1:]:
+            return
+        left = ts[ts.index(cur) - 1]
+        if not self._ahead(sched, self.at, left):
+            return
+        self.log(f"missed    {self.name(sched, left)}, but it's crossed out")
+        self.at, self.exact, self.pending = left, False, None
+        self.since = self.cleared if self.cleared and self.cleared > self.since else now
+        self.delay = self._gap(minute - (now - self.since) / 60, left)
+        if self.journeys:
+            self.journeys.arrived(sched.train, self.name(sched, left), None, self.route(sched))
+            self.journeys.left(sched.train, self.name(sched, left), None, self.route(sched))
 
     @staticmethod
     def name(sched, t):
@@ -168,16 +191,20 @@ class Trip:
         self.looked, self.minute = now, minute
         if kind:
             self.cue_at = now
-        if kind in (OPENING, OPEN, OTHER) and self.state != "station" and not (
+        if kind in (OPENING, OPEN, CLOSING, OTHER) and self.state != "station" and not (
                 self.state == "running" and now - self.since < 20):
             if self.pending is None:
                 self.pending, self.pending_exact = now, sharp
-            if kind == OPEN:                # the prompts can show at any door, so wait for this
+            if kind in (OPEN, CLOSING):     # the prompts can show at any door, so wait for these
                 self._arrive(sched, minute)
         elif self.pending is not None and self.state != "station" and now - (self.cue_at or 0) > 15:
             self.pending = None
-        if kind == LEAVING and self.state != "running":
-            self._leave(sched, now, minute, sharp)
+        if kind == LEAVING:
+            if self.cleared is None or now - self.cleared > 60:
+                self.cleared = now
+            if self.state != "running":
+                self._leave(sched, now, minute, sharp)
+        self._catch_up(sched, now, minute)
         if self.state == "station" and self.at is None and sched.current is not None:
             self.at = sched.current         # the timetable was read after we arrived
         elif self.state == "station" and self.at not in sched.rows and sched.current in sched.rows and sched.complete:
@@ -313,6 +340,38 @@ class Watch(threading.Thread):
         return int(W / 2 - 87 * k), int(30 * k), int(W / 2 + 87 * k), int(100 * k)
 
     @staticmethod
+    def panel(grab, box):
+        """How far down the guard panel reaches, or 0. On some trains it's at the top, pushing the message lower."""
+        W, H = box[2] - box[0], box[3] - box[1]
+        k, half = H / 1080, int(330 * H / 1080)
+        top = int(76 * k)
+        a = np.asarray(grab((box[0] + W // 2 - half, box[1] + top, box[0] + W // 2 + half, box[1] + int(420 * k)))).astype(int)[..., :3]
+        band = a[:max(3, int(10 * k))]                  # above its buttons it's one flat grey, right across
+        mid = np.median(band[:, half - 9:half + 9], (0, 1))
+        if not 25 < mid.mean() < 170 or np.ptp(mid) > 10:
+            return 0
+        same = (abs(band - mid).max(2) < 9).mean(0) > .8
+        l, r = half, half
+        while l > 0 and same[l - 1]:
+            l -= 1
+        while r < len(same) - 1 and same[r + 1]:
+            r += 1
+        # its edges are in the picture, and as far out on both sides
+        if l < 3 or r > len(same) - 4 or r - l < 200 * k or abs(l + r - 2 * half) > 14 * k:
+            return 0
+        sides = [a[:, int(l + 6 * k)], a[:, int(r - 6 * k)]]
+        ends = [int(np.argmax(np.r_[abs(s - mid).max(1) >= 9, True])) for s in sides]
+        return top + ends[0] if abs(ends[0] - ends[1]) < 6 * k and 40 * k < ends[0] < len(a) else 0
+
+    @classmethod
+    def places(cls, grab, box):
+        """Where the message can be: under the guard panel first, if it's showing, then its usual place."""
+        W, H = box[2] - box[0], box[3] - box[1]
+        l, t, r, b = usual = cls.where(W, H)
+        low = cls.panel(grab, box)
+        return ([(l, low + int(5 * H / 1080), r, low + int(5 * H / 1080) + b - t)] if low else []) + [usual]
+
+    @staticmethod
     def score_at(W, H):
         k = H / 1080
         return int(W - 225 * k), int(14 * k), int(W - 129 * k), int(54 * k)
@@ -327,14 +386,14 @@ class Watch(threading.Thread):
             self.trip.journeys.score(n)
         self.score = n
 
-    def _slip(self, grab, box, now):
+    def _slip(self, grab, box, now, top):
         """Read the whole note, reasons and all, and pass it on. It can take a moment to slide in."""
         new = now - self.slipped > 1.5
         self.slipped = now
         if new:
             self.told = None
         w, k = box[2] - box[0], (box[3] - box[1]) / 1080
-        pic = lens.see(grab, box, "message", (int(w / 2 - 87 * k), int(30 * k), int(w / 2 + 87 * k), int(230 * k)))
+        pic = lens.see(grab, box, "message", (int(w / 2 - 87 * k), top, int(w / 2 + 87 * k), top + int(200 * k)))
         lines = c.ocr(ImageOps.expand(ImageOps.grayscale(pic), 12, 40), scale=2, invert=True)
         said = reasons(" ".join(l[2] for l in lines))
         if self.told is None or len("".join(said[1])) > len("".join(self.told[1])):
@@ -355,7 +414,8 @@ class Watch(threading.Thread):
             try:
                 box = self.game_box()
                 if box:
-                    pic = lens.see(grab, box, "message", self.where(box[2] - box[0], box[3] - box[1]))
+                    at = self.places(grab, box)[0]
+                    pic = lens.see(grab, box, "message", at)
                     # Compare shades, not brightness: an open ticket dims the message too.
                     grey = np.asarray(pic.convert("L")).astype(int)
                     if last is None or last.shape != grey.shape or (abs(grey - last) > 20).sum() > 20:
@@ -368,7 +428,7 @@ class Watch(threading.Thread):
                             self.trip.journeys.finish()
                     self.train = sched.train or self.train
                     if slip(text):
-                        self._slip(grab, box, now)
+                        self._slip(grab, box, now, at[1])
                     # the note fading in or out can be misread, so ignore what isn't clearly a step
                     fading = now - self.slipped < 1.5 and cue(text) == OTHER
                     kind = None if slip(text) or fading else cue(text)

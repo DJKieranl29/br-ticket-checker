@@ -114,7 +114,7 @@ class Timetable(threading.Thread):
                     if img else None
                 if img and (last is None or last.shape != text.shape or (last != text).sum() > 25):
                     new = copy.deepcopy(self.now)
-                    last = text if new.update(img, area) else None
+                    last = text if new.update(img, area) and new.settled else None
                     if (new.stops, new.complete) != (self.now.stops, self.now.complete):
                         self.version += 1
                     self.now = new
