@@ -5,6 +5,7 @@ import threading
 import time
 import tkinter as tk
 import traceback
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -13,6 +14,7 @@ import checker as c
 import debug
 import keys
 import lens
+import notice
 import panel
 import sell
 import system
@@ -263,6 +265,8 @@ def worker(q, table, stop):
                     if now - gone < (4 if still else .25):
                         time.sleep(.03)
                         continue
+                if result and result[0] == c.CHECK and table.journeys:      # never sure, but still a passenger
+                    table.journeys.ticket(table.now.train, c.CHECK, fix)
                 locked = smart = gone = result = table.ticket = None
                 table.invalid = table.nudge = False
                 fix = False
@@ -295,8 +299,10 @@ def worker(q, table, stop):
                 if table.alarm is None:
                     size = box[2] - box[0], box[3] - box[1]
                     at = keys.where(*size)
-                    b = keys.button_box(lens.see(grab, box, "buttons", at))
-                    b = b and lens.back("buttons", *size, (at[0] + b[0], at[1] + b[1], at[0] + b[2], at[1] + b[3]))
+                    b = keys.edges(grab, box)
+                    if not b:                           # go by where the writing is
+                        b = keys.button_box(lens.see(grab, box, "buttons", at))
+                        b = b and lens.back("buttons", *size, (at[0] + b[0], at[1] + b[1], at[0] + b[2], at[1] + b[3]))
                     table.alarm = b and (box[0] + b[0], box[1] + b[1], box[0] + b[2], box[1] + b[3]) or ()
                 q.put(("STOP", "NOT NOW!", [("", "You're guarding. Cancel this ticket."), ("", table.watch.blocking)], box))
                 if not locked:
@@ -611,6 +617,8 @@ def main(screen=None):
     finder = debug.Debug(root, settings, table, Highlights.CLEAR)
     window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates, table, finder,
                           lambda: again.append("--restart"))
+    pop = notice.Update(root, lambda: again.append("--update") if updates.updater.auto else webbrowser.open(update.PAGE), updates.updater.auto)
+    end, ask = notice.Summary(root), notice.Scroll(root)
     machine = sell.Machine(root, lambda at: setattr(table, "cover", at))
     state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None, "since": None}
 
@@ -678,6 +686,13 @@ def main(screen=None):
             system.show(face, hwnd, pic, panel.CLEAR)
         marks.show([units(m) for m in table.marks], state["box"])
         finder.tick()
+        quiet = table.ticket or table.busy or table.alarm is not None
+        working = table.box and (table.now.stops or table.watch.guarding or table.ticket)
+        ask.tick(table.now, settings["scroll"] and working and table.alarm is None, state["box"])
+        pop.tick(settings["updates"] and updates.ready, quiet or ask.win, state["box"])
+        over = settings["summary"] and table.journeys.done
+        if over and (over["started"] != end.shown or end.win):
+            end.tick(over, table.tickets.told(over["started"]), quiet, state["box"])
         alarm.show(table.alarm and units(table.alarm), state["box"])
         root.after(15, tick)
 

@@ -41,7 +41,7 @@ jobs:
       - name: Rules, timers, records, keys, updates
         if: ${{ !cancelled() }}
         run: |
-          for t in checker trip store keys update news stations sell sizes; do python test_$t.py > out.txt 2>&1 || bad=1; grep -E "^FAIL|Error|failed:" out.txt || true; if grep -q "^FAIL" out.txt; then bad=1; fi; done
+          for t in checker trip store keys update news stations sell notice sizes; do python test_$t.py > out.txt 2>&1 || bad=1; grep -E "^FAIL|Error|failed:" out.txt || true; if grep -q "^FAIL" out.txt; then bad=1; fi; done
           exit ${bad:-0}
       - name: Build
         if: ${{ !cancelled() }}

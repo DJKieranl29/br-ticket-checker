@@ -85,6 +85,9 @@ for W, H, size in SCREENS if half is None else SCREENS[half::2]:
         ok("  points at the ticket type", x - 8 < l < x + 30 * size and y + 100 * size < tp < y + 150 * size, (l, tp, r, b), (x, y))
     ok("  Accept Ticket", c.is_prompt(lens.see(im.crop, whole, "buttons", c.prompt_box(W, H))))
     labels = [(l[2], l[3]) for l in c.ocr(lens.see(im.crop, whole, "buttons", keys.where(W, H)), scale=2)]
+    cover = keys.edges(im.crop, whole)
+    a = W / 2 - 9 * size, H - 7 * n - 34 * size, W / 2 + 125 * size, H - 7 * n
+    ok("  the cover fits the button", cover and all(abs(x - y) < 12 * size + 3 for x, y in zip(cover, a)), cover, a)
     ok("  both buttons for the keys", keys.target(labels, keys.E) and keys.target(labels, keys.Q), labels)
     at_door = shown(ticket=False, message="Doors open")
     said = trip.Watch.read(lens.see(at_door.crop, whole, "message", trip.Watch.places(at_door.crop, whole)[0]))

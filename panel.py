@@ -4,15 +4,17 @@ import re
 import webbrowser
 from tkinter import ttk
 
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageDraw, ImageTk
 
 import checker as c
 import debug
-import icons
 import news
 import system
+import ui
 import update
 from paths import ASSETS
+from store import passengers
+from ui import font, glyph
 from version import VERSION
 
 CLEAR = (1, 2, 3)
@@ -22,22 +24,6 @@ LOOKS = {"VALID": ((30, 158, 84), "\ue73e"), "INVALID": ((206, 48, 58), "\ue711"
          "STOP": ((214, 40, 48), "\ue7ba"), "SOON": ((206, 134, 16), "\ue7ba"), "IDLE": ((74, 82, 106), "\ue7c0"), "BUSY": ((84, 78, 150), "\ue721")}
 WIDTH = 384
 SAYS = {"VALID": (94, 230, 154), "INVALID": (255, 112, 120), "STOP": (255, 112, 120), "CHECK": (255, 194, 84)}     # the big word
-_fonts = {}
-
-
-def font(face, size):
-    key = face, int(size)
-    if key not in _fonts:
-        path, index = system.FACES[face]
-        _fonts[key] = ImageFont.truetype(path, int(size), index=index)
-    return _fonts[key]
-
-
-def glyph(d, at, sign, size, ink, back):
-    if "icon" in system.FACES:
-        d.text(at, sign, font=font("icon", size), fill=ink, anchor="mm")
-    else:
-        icons.draw(d, at, sign, size, ink, back)
 
 
 def wrap(text, f, width):
@@ -200,7 +186,9 @@ def corrected(names, reads, right):
 
 class Window:
     """Journeys, timings and settings. An ordinary window, so it can sit on another monitor."""
-    BG, CARD, INK, SOFT, HOT = "#14161c", "#1e212b", "#f4f6fa", "#a9b0c0", "#8a5cff"
+    PAGE, CARD, FIELD, INK, SOFT, HOT, GREY = ui.PAGE, ui.CARD, "#0f1117", ui.INK, ui.SOFT, ui.HOT, ui.RAISED
+    PAGES = (("Tickets", "\ue8ec"), ("Journeys", "\ue7c0"), ("Timings", "\ue916"), ("Debug", "\ue721"), ("Settings", "\ue713"),
+             ("Changelog", "\ue81c"), ("Credits", "\ue946"))
 
     def __init__(self, root, settings, journeys, times, new_train, tickets=None, updates=None, table=None, finder=None, restart=None):
         self.restart = restart
@@ -220,69 +208,51 @@ class Window:
         w = self.win = tk.Toplevel(self.root)
         w.withdraw()                                # until it is styled
         w.title("Ticket checker")
-        w.configure(bg=self.BG)
-        w.geometry("1040x810")
-        w.minsize(940, 700)
-        st = ttk.Style(w)
-        st.theme_use("clam")
-        st.configure("TNotebook", background=self.BG, borderwidth=0, tabmargins=(14, 12, 14, 0))
-        st.configure("TNotebook.Tab", background=self.BG, foreground=self.SOFT, font=system.ui("semi", 11),
-                     padding=(16, 8), borderwidth=0)
-        st.map("TNotebook.Tab", background=[("selected", self.CARD)], foreground=[("selected", self.INK)])
-        st.layout("TNotebook.Tab", [("Notebook.tab", {"sticky": "nswe", "children": [
-            ("Notebook.padding", {"sticky": "nswe", "children": [("Notebook.label", {"sticky": ""})]})]})])
-        for n, back in (("Treeview", self.CARD), ("Treeview.Heading", self.CARD)):
-            st.configure(n, background=back, fieldbackground=back, foreground=self.INK, borderwidth=0,
-                         relief="flat", font=system.ui("text", 10), rowheight=30)
-        st.configure("Treeview.Heading", foreground=self.SOFT, font=system.ui("semi", 9), padding=(6, 6))
-        st.map("Treeview.Heading", background=[("active", self.CARD)])
-        st.map("Treeview", background=[("selected", "#39305c")], foreground=[("selected", self.INK)])
-        st.configure("Vertical.TScrollbar", background="#343948", troughcolor=self.CARD, borderwidth=0, arrowcolor=self.SOFT)
-        flat = dict(bordercolor=self.CARD, lightcolor=self.CARD, darkcolor=self.CARD)
-        for n in ("Treeview", "Treeview.Heading", "Vertical.TScrollbar"):
-            st.configure(n, **flat)
-        for n in ("TNotebook", "TNotebook.Tab"):
-            st.configure(n, bordercolor=self.BG, lightcolor=self.BG, darkcolor=self.BG)
-        st.map("TNotebook.Tab", expand=[("selected", (0, 0, 0, 0))], padding=[("selected", (16, 8))],
-               lightcolor=[("selected", self.CARD)], bordercolor=[("selected", self.CARD)])
-        st.map("Vertical.TScrollbar", background=[("disabled", self.CARD), ("active", "#454b5e")],
-               arrowcolor=[("disabled", self.CARD)])
-        st.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
-        st.configure("TFrame", background=self.CARD)
-        book = ttk.Notebook(w)
-        book.pack(fill="both", expand=True, padx=8, pady=(0, 10))
-        if self.restart:                            # at the end of the tabs, so it's there on all of them
-            b = tk.Label(w, text="Restart", font=system.ui("semi", 10), bg="#343948", fg=self.INK, padx=14, pady=5, cursor="hand2")
+        w.configure(bg=self.PAGE)
+        w.geometry(f"{min(1200, w.winfo_screenwidth() - 40)}x{min(820, w.winfo_screenheight() - 90)}")
+        w.minsize(1180, 600)
+        self._style(w)
+        badge = Image.new("RGBA", (128, 128))
+        d = ImageDraw.Draw(badge)
+        d.rounded_rectangle((0, 0, 127, 127), 36, fill=self.HOT)
+        glyph(d, (64, 64), "\ue7c0", 72, "white", self.HOT)
+        self.badge = ImageTk.PhotoImage(badge.resize((64, 64), Image.LANCZOS), master=w)
+        book = self.book = ui.Book(w, "Ticket checker", f"Version {VERSION}", badge, self.refresh)
+        book.pack(fill="both", expand=True)
+        if self.restart:                            # under the menu, so it's there on every page
+            b = ui.Button(book.menu, "Restart")
             b.bind("<Button-1>", lambda e: (b.config(text="Restarting..."), b.unbind("<Button-1>"), b.after(150, self.restart)))
-            b.place(relx=1, x=-14, y=12, anchor="ne")
+            b.pack(side="bottom", pady=(0, 18))
         w.update_idletasks()
         system.dark_bar(w)
-        badge = Image.new("RGBA", (64, 64))
-        d = ImageDraw.Draw(badge)
-        d.ellipse((0, 0, 63, 63), fill=self.HOT)
-        glyph(d, (32, 32), "\ue7c0", 36, "white", self.HOT)
-        self.badge = ImageTk.PhotoImage(badge, master=w)
         w.iconphoto(False, self.badge)
-        self.tabs = {n: ttk.Frame(book) for n in ("Tickets", "Journeys", "Timings", "Debug", "Settings", "Changelog", "Credits")}
-        for n, f in self.tabs.items():
-            book.add(f, text=n)
-        self.book = book
-        self._tickets(self.tabs["Tickets"])
-        self._journeys(self.tabs["Journeys"])
-        self._timings(self.tabs["Timings"])
-        self._debug(self.tabs["Debug"])
-        self._settings(self.tabs["Settings"])
-        self._changelog(self.tabs["Changelog"])
-        self._credits(self.tabs["Credits"])
-        if tab:
-            book.select(self.tabs[tab])
-        book.bind("<<NotebookTabChanged>>", lambda e: self.refresh())
-        self.refresh()
+        self.tabs = {name: book.add(name, sign) for name, sign in self.PAGES}
+        for name, page in self.tabs.items():
+            getattr(self, "_" + name.lower())(page)
+        book.select(self.tabs[tab or "Tickets"])
         w.deiconify()
         w.after(1500, self._watch)
 
+    def _style(self, w):
+        """The lists and scrollbars."""
+        st = ttk.Style(w)
+        st.theme_use("clam")
+        flat = dict(background=self.CARD, bordercolor=self.CARD, lightcolor=self.CARD, darkcolor=self.CARD, borderwidth=0)
+        st.configure("Treeview", **flat, fieldbackground=self.CARD, foreground=self.INK, relief="flat", font=system.ui("text", 10), rowheight=32)
+        st.configure("Treeview.Heading", **flat, foreground=self.SOFT, relief="flat", font=system.ui("semi", 9), padding=(4, 6))
+        st.map("Treeview.Heading", background=[("active", self.CARD)])
+        st.map("Treeview", background=[("selected", ui.HOT_SOFT)], foreground=[("selected", self.INK)])
+        st.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+        # a slim bar without arrows, there only when it's needed
+        st.layout("Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
+            ("Vertical.Scrollbar.thumb", {"expand": 1, "sticky": "nswe"})]})])
+        st.configure("Vertical.TScrollbar", background="#3a3f50", troughcolor=self.CARD, bordercolor=self.CARD, lightcolor="#3a3f50",
+                     darkcolor="#3a3f50", borderwidth=0, width=8, arrowsize=8, gripcount=0)
+        gone = [("disabled", self.CARD), ("active", "#545b72")]
+        st.map("Vertical.TScrollbar", background=gone, lightcolor=gone, darkcolor=gone)
+
     def _table(self, parent, cols, height=8):
-        f = ttk.Frame(parent)
+        f = tk.Frame(parent, bg=self.CARD)
         t = ttk.Treeview(f, columns=[c for c, _, _ in cols], show="headings", height=height, selectmode="browse")
         for c, width, side in cols:
             t.heading(c, text=c, anchor=side)
@@ -293,34 +263,49 @@ class Window:
         t.pack(side="left", fill="both", expand=True)
         return f, t
 
-    def _head(self, parent, text):
-        l = tk.Label(parent, text=text, bg=self.CARD, fg=self.INK, font=system.ui("semi", 12), anchor="w")
-        l.pack(fill="x", padx=18, pady=(16, 4))
-        return l
+    def _title(self, parent, text, under=""):
+        """The top of a page. Returns the row, for buttons on the right, and the line underneath."""
+        row = tk.Frame(parent, bg=self.PAGE)
+        row.pack(fill="x", pady=(0, 14))
+        words = tk.Frame(row, bg=self.PAGE)
+        words.pack(side="left")
+        tk.Label(words, text=text, bg=self.PAGE, fg=self.INK, font=system.ui("semi", 20), anchor="w", bd=0).pack(fill="x")
+        line = tk.Label(words, text=under, bg=self.PAGE, fg=self.SOFT, font=system.ui("text", 10), anchor="w", bd=0)
+        line.pack(fill="x")
+        return row, line
+
+    def _card(self, parent, text="", grow=False, gap=12):
+        """A box on a page, with a heading. Returns (its inside, the heading)."""
+        card = ui.Card(parent)
+        card.pack(fill="both" if grow else "x", expand=grow, pady=(0, gap))
+        head = tk.Label(card.body, text=text, bg=self.CARD, fg=self.INK, font=system.ui("semi", 12), anchor="w", bd=0)
+        if text:
+            head.pack(fill="x", pady=(0, 6))
+        return card.body, head
 
     def _tickets(self, f):
-        top = tk.Frame(f, bg=self.CARD)
-        top.pack(fill="x", padx=18, pady=(14, 4))
-        self.count = tk.Label(top, bg=self.CARD, fg=self.INK, font=system.ui("semi", 12), anchor="w")
-        self.count.pack(side="left")
-        self.filter = tk.Label(top, font=system.ui("semi", 9), padx=12, pady=4, cursor="hand2")
-        self.filter.pack(side="right")
+        top, _ = self._title(f, "Tickets", "Everything you've checked, newest first. Pick one to see what was read.")
 
-        def flip(e):
+        def flip():
             self.only_wrong = not self.only_wrong
             self._fill_tickets()
-        self.filter.bind("<Button-1>", flip)
-        low = tk.Frame(f, bg=self.CARD)
-        low.pack(side="bottom", fill="x", padx=18, pady=14)
-        box, self.list = self._table(f, (("Time", 80, "w"), ("From", 130, "w"), ("To", 130, "w"), ("Ticket", 155, "w"),
-                                         ("Result", 70, "w"), ("Why", 245, "w"), ("Marked", 150, "w")), 8)
-        box.pack(fill="both", expand=True, padx=14)
-        self.list.tag_configure("INVALID", foreground="#ff8a8f")
-        self.list.tag_configure("VALID", foreground="#7fe0a3")
-        self.list.tag_configure("CHECK", foreground="#ffc861")
+        self.filter = ui.Button(top, "Only mistakes", flip)
+        self.filter.pack(side="right")
+        row, self.sums = ui.stats(f, ("Checked", self.INK), ("Valid", ui.GOOD), ("Invalid", ui.BAD), ("Marked wrong", ui.SOSO), ("Told off by the game", ui.SOSO))
+        row.pack(fill="x", pady=(0, 12))
+        low = ui.Card(f)
+        low.pack(side="bottom", fill="x")
+        low = low.body
+        card, _ = self._card(f, grow=True)
+        box, self.list = self._table(card, (("Time", 80, "w"), ("From", 130, "w"), ("To", 130, "w"), ("Ticket", 155, "w"),
+                                            ("Result", 70, "w"), ("Why", 245, "w"), ("Marked", 150, "w")), 5)
+        box.pack(fill="both", expand=True)
+        self.list.tag_configure("INVALID", foreground=ui.BAD)
+        self.list.tag_configure("VALID", foreground=ui.GOOD)
+        self.list.tag_configure("CHECK", foreground=ui.SOSO)
         self.list.bind("<<TreeviewSelect>>", lambda e: self._ticket())
         # the picture, beside what was read and how to mark it
-        self.shot = tk.Label(low, bg="#14161c", cursor="hand2", bd=0)
+        self.shot = tk.Label(low, bg=self.FIELD, cursor="hand2", bd=0)
         self.shot.pack(side="left")
         self.shot.bind("<Button-1>", lambda e: self._open())
         side = tk.Frame(low, bg=self.CARD)
@@ -329,7 +314,7 @@ class Window:
         self.about.pack(fill="x")
         row = tk.Frame(side, bg=self.CARD)
         row.pack(side="bottom", fill="x")
-        self.note = tk.Entry(row, bg="#14161c", fg=self.INK, insertbackground=self.INK, relief="flat", font=system.ui("text", 10))
+        self.note = tk.Entry(row, bg=self.FIELD, fg=self.INK, insertbackground=self.INK, relief="flat", font=system.ui("text", 10))
         self.note.pack(fill="x", ipady=6)
         for ev in ("<Return>", "<FocusOut>"):
             self.note.bind(ev, lambda e: self._note())
@@ -339,12 +324,11 @@ class Window:
         marks.pack(side="bottom", fill="x", pady=(8, 0))
         self.marks = {}
         for text in ("It was right", *(self.tickets.WRONG if self.tickets else ())):
-            b = tk.Label(marks, text=text, font=system.ui("semi", 9), padx=9, pady=4, cursor="hand2")
+            b = ui.Button(marks, text, size=9, padx=9, pady=5)
             b.pack(side="left", padx=(0, 5))
             b.bind("<Button-1>", lambda e, v="" if text == "It was right" else text: self._mark(v))
             self.marks["" if text == "It was right" else text] = b
-        self.tell = self._button(marks, "Report it", self._report, True)
-        self.tell.config(font=system.ui("semi", 9), padx=9, pady=4)
+        self.tell = ui.Button(marks, "Report it", self._report, bg=self.HOT, size=9, padx=9, pady=5)
         self.tell.pack(side="right")
         self.picked = None
 
@@ -356,10 +340,10 @@ class Window:
             self.seen = self.tickets.version
         wrong = [t for t in every if t["wrong"] or t.get("game")]
         told = sum(bool(t.get("game")) for t in every)
-        self.count.config(text=f"{len(every)} tickets, {sum(bool(t['wrong']) for t in every)} marked wrong"
-                          + (f", {told} told off by the game" if told else ""))
-        self.filter.config(text="Only mistakes", bg=self.HOT if self.only_wrong else "#343948",
-                           fg="white" if self.only_wrong else self.SOFT)
+        won = [t["verdict"] for t in every]
+        for box, n in zip(self.sums, (len(every), won.count("VALID"), won.count("INVALID"), sum(bool(t["wrong"]) for t in every), told)):
+            box.set(f"{n:,}")
+        self.filter.config(bg=self.HOT if self.only_wrong else self.GREY, fg="white" if self.only_wrong else self.INK)
         at, keep = self.list.yview()[0], self.picked
         self.list.delete(*self.list.get_children())
         for t in wrong if self.only_wrong else every:
@@ -388,11 +372,11 @@ class Window:
         self.picked = t and t["id"]
         for v, b in self.marks.items():
             on = t is not None and t["wrong"] == v
-            b.config(bg=self.HOT if on else "#343948", fg="white" if on else self.SOFT)
+            b.config(bg=self.HOT if on else self.GREY, fg="white" if on else self.SOFT)
         if changed or t is None:
             self.note.delete(0, "end")
             self.note.insert(0, t["note"] if t else "")
-        pic = Image.new("RGB", (400, 225), "#14161c")
+        pic = Image.new("RGB", (400, 225), self.FIELD)
         try:
             with Image.open(self.tickets.folder / t["shot"]) as full:
                 pic = full.convert("RGB").resize((400, 225), Image.LANCZOS)
@@ -444,44 +428,48 @@ class Window:
         self.win.after(1500, self._watch)
 
     def _journeys(self, f):
-        self.score = self._head(f, "Past journeys")
-        box, self.trips = self._table(f, (("When", 115, "w"), ("Train", 130, "w"), ("From", 145, "w"), ("To", 145, "w"),
-                                          ("Stops", 50, "e"), ("Avg run", 65, "e"), ("Avg guarding", 95, "e"),
-                                          ("Valid", 50, "e"), ("Invalid", 55, "e"), ("Points", 60, "e")), 7)
-        box.pack(fill="both", expand=True, padx=14)
-        self.which = self._head(f, "Stops")
-        box, self.stops = self._table(f, (("Arrived", 80, "w"), ("Station", 260, "w"),
-                                          ("Run to here", 110, "e"), ("Guarding", 110, "e")), 7)
-        box.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+        self._title(f, "Journeys", "Every train you've worked, newest first. Pick one to see its stops.")
+        row, self.score = ui.stats(f, ("Passengers checked", self.INK), ("Journeys", self.INK), ("Most on one journey", ui.GOOD),
+                                   ("Your points", self.INK), ("Earned since opening", ui.GOOD))
+        row.pack(fill="x", pady=(0, 12))
+        card, _ = self._card(f, "Past journeys", True)
+        box, self.trips = self._table(card, (("When", 105, "w"), ("Train", 115, "w"), ("From", 115, "w"), ("To", 115, "w"),
+                                             ("Stops", 44, "e"), ("Passengers", 76, "e"), ("Valid", 42, "e"), ("Invalid", 50, "e"),
+                                             ("Avg run", 55, "e"), ("Avg guarding", 84, "e"), ("Points", 50, "e")), 6)
+        box.pack(fill="both", expand=True)
+        card, self.which = self._card(f, "Stops", True, 0)
+        self.people = tk.Label(card, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 10), anchor="w", bd=0)
+        self.people.pack(fill="x", pady=(0, 4))
+        box, self.stops = self._table(card, (("Arrived", 80, "w"), ("Station", 260, "w"),
+                                             ("Run to here", 110, "e"), ("Guarding", 110, "e")), 4)
+        box.pack(fill="both", expand=True)
         self.trips.bind("<<TreeviewSelect>>", lambda e: self._stops())
 
     def _timings(self, f):
-        self._head(f, "Runs between stations, longest first")
-        box, self.runs = self._table(f, (("From", 220, "w"), ("To", 220, "w"), ("Usual time", 90, "e"),
-                                         ("Fastest", 80, "e"), ("Slowest", 80, "e"), ("Timed", 60, "e")), 8)
-        box.pack(fill="both", expand=True, padx=14)
-        self._head(f, "Guarding at each station")
-        box, self.guard = self._table(f, (("Station", 300, "w"), ("Usual time", 90, "e"), ("Fastest", 80, "e"),
-                                          ("Slowest", 80, "e"), ("Timed", 60, "e")), 6)
-        box.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+        self._title(f, "Timings", "How long things usually take, learned as you play.")
+        card, _ = self._card(f, "Runs between stations, longest first", True)
+        box, self.runs = self._table(card, (("From", 220, "w"), ("To", 220, "w"), ("Usual time", 90, "e"),
+                                            ("Fastest", 80, "e"), ("Slowest", 80, "e"), ("Timed", 60, "e")), 6)
+        box.pack(fill="both", expand=True)
+        card, _ = self._card(f, "Guarding at each station", True, 0)
+        box, self.guard = self._table(card, (("Station", 300, "w"), ("Usual time", 90, "e"), ("Fastest", 80, "e"),
+                                             ("Slowest", 80, "e"), ("Timed", 60, "e")), 5)
+        box.pack(fill="both", expand=True)
 
     def _button(self, parent, text, do, hot=False):
-        b = tk.Label(parent, text=text, bg=self.HOT if hot else "#343948", fg="white", font=system.ui("semi", 10),
-                     padx=14, pady=6, cursor="hand2")
-        b.bind("<Button-1>", lambda e: do())
-        return b
+        return ui.Button(parent, text, do, bg=self.HOT if hot else self.GREY)
 
     def _debug(self, f):
         """Is it reading everything, and what to do if not."""
-        def text(s):
-            l = tk.Label(f, text=s, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 10), anchor="w", justify="left", wraplength=900)
-            l.pack(fill="x", padx=18, pady=(0, 8))
-            return l
-        self._head(f, "Is it reading something wrong, or not at all?")
-        text("This shows where it's looking, over the game, and what it reads there. Pick the timetable, ticket, valid types, buttons, "
-             "message or points. If one is wrong, press Draw it and draw a box round the real thing. It remembers from then on.")
-        r = tk.Frame(f, bg=self.CARD)
-        r.pack(fill="x", padx=18, pady=(0, 6))
+        def text(card, s):
+            l = tk.Label(card, text=s, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 10), anchor="w", justify="left", wraplength=860)
+            l.pack(fill="x", pady=(0, 10))
+        self._title(f, "Debug", "Is it reading something wrong, or not at all?")
+        card, _ = self._card(f, "See what it sees")
+        text(card, "This shows where it's looking, over the game, and what it reads there. Pick the timetable, ticket, valid types, buttons, "
+                   "message or points. If one is wrong, press Draw it and draw a box round the real thing. It remembers from then on.")
+        r = tk.Frame(card, bg=self.CARD)
+        r.pack(fill="x")
 
         def go():
             self.finder.show(not self.finder.on)
@@ -491,13 +479,13 @@ class Window:
         self.debug.pack(side="left")
         self.state = tk.Label(r, bg=self.CARD, fg=self.INK, font=system.ui("text", 10), anchor="w")
         self.state.pack(side="left", padx=14)
-        self._head(f, "Timetable stops it has read")
-        text("Is a station's name wrong? Click it, type the right name and press Save. It will know that station from then on.")
-        low = tk.Frame(f, bg=self.CARD)
-        low.pack(side="bottom", fill="x", padx=18, pady=14)
-        box, self.calls = self._table(f, (("Time", 80, "w"), ("Station", 300, "w"), ("Also read as", 400, "w")), 9)
-        box.pack(fill="both", expand=True, padx=14)
-        self.right = tk.Entry(low, bg="#14161c", fg=self.INK, insertbackground=self.INK, relief="flat", font=system.ui("text", 11), width=34)
+        card, _ = self._card(f, "Timetable stops it has read", True, 0)
+        text(card, "Is a station's name wrong? Click it, type the right name and press Save. It will know that station from then on.")
+        low = tk.Frame(card, bg=self.CARD)
+        low.pack(side="bottom", fill="x", pady=(12, 0))
+        box, self.calls = self._table(card, (("Time", 80, "w"), ("Station", 300, "w"), ("Also read as", 400, "w")), 6)
+        box.pack(fill="both", expand=True)
+        self.right = tk.Entry(low, bg=self.FIELD, fg=self.INK, insertbackground=self.INK, relief="flat", font=system.ui("text", 11), width=34)
         self.right.pack(side="left", ipady=6)
         self._button(low, "Save", self._rename, True).pack(side="left", padx=8)
         self._button(low, "Forget all corrections", lambda: self._names({})).pack(side="right")
@@ -544,15 +532,10 @@ class Window:
         self.table.reset.set()                          # read it again with the right names
 
     def _changelog(self, f):
-        top = tk.Frame(f, bg=self.CARD)
-        top.pack(fill="x", padx=18, pady=(14, 8))
-        tk.Label(top, text="What's changed", bg=self.CARD, fg=self.INK, font=system.ui("semi", 14)).pack(side="left")
-        self.source = tk.Label(top, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 9))
-        self.source.pack(side="left", padx=12, pady=(4, 0))
+        top, self.source = self._title(f, "Changelog")
         self._button(top, "Report a problem", news.report, True).pack(side="right")
         self._button(top, "See it on GitHub", lambda: webbrowser.open(news.RELEASES)).pack(side="right", padx=8)
-        box = tk.Frame(f, bg=self.CARD)
-        box.pack(fill="both", expand=True, padx=(18, 14), pady=(0, 14))
+        box, _ = self._card(f, grow=True, gap=0)
         t = self.log = tk.Text(box, bg=self.CARD, fg="#d3d8e4", font=system.ui("text", 11), relief="flat", bd=0, wrap="word",
                                highlightthickness=0, cursor="arrow", spacing2=3, padx=0, width=10, height=10)
         bar = ttk.Scrollbar(box, command=t.yview)
@@ -596,8 +579,10 @@ class Window:
         self.log.after(500, self._changed)
 
     def _credits(self, f):
-        mid = tk.Frame(f, bg=self.CARD)
-        mid.place(relx=.5, rely=.46, anchor="center")
+        card = ui.Card(f)
+        card.pack(fill="both", expand=True)
+        mid = tk.Frame(card.body, bg=self.CARD)
+        mid.place(relx=.5, rely=.5, anchor="center")
         logo = Image.open(ASSETS / "logo.png").convert("RGBA")
         logo.thumbnail((220, 220), Image.LANCZOS)
         self.logo = ImageTk.PhotoImage(logo, master=self.win)
@@ -614,12 +599,12 @@ class Window:
 
     def _scrolls(self, f):
         """A frame that scrolls when there's more in it than fits."""
-        cv = tk.Canvas(f, bg=self.CARD, bd=0, highlightthickness=0)
+        cv = tk.Canvas(f, bg=self.PAGE, bd=0, highlightthickness=0)
         bar = ttk.Scrollbar(f, command=cv.yview)
         cv.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
+        bar.pack(side="right", fill="y", padx=(8, 0))
         cv.pack(side="left", fill="both", expand=True)
-        inside = tk.Frame(cv, bg=self.CARD)
+        inside = tk.Frame(cv, bg=self.PAGE)
         at = cv.create_window(0, 0, window=inside, anchor="nw")
         inside.bind("<Configure>", lambda e: cv.configure(scrollregion=(0, 0, e.width, e.height + 14)))
         cv.bind("<Configure>", lambda e: cv.itemconfigure(at, width=e.width))
@@ -632,66 +617,65 @@ class Window:
         return inside
 
     def _settings(self, f):
-        s, f = self.settings, self._scrolls(f)
+        self._title(f, "Settings", "Changes save by themselves.")
+        s, f, card = self.settings, self._scrolls(f), None
+
+        def group(text):
+            nonlocal card
+            card = self._card(f, text)[0]
 
         def row(text):
-            r = tk.Frame(f, bg=self.CARD)
-            r.pack(fill="x", padx=18, pady=3)
-            tk.Label(r, text=text, bg=self.CARD, fg=self.INK, font=system.ui("text", 10), anchor="w").pack(side="left")
+            r = tk.Frame(card, bg=self.CARD)
+            r.pack(fill="x", pady=5)
+            tk.Label(r, text=text, bg=self.CARD, fg=self.INK, font=system.ui("text", 10), anchor="w", bd=0).pack(side="left")
             return r
 
         def switch(key, text):
-            b = tk.Label(row(text), width=6, font=system.ui("semi", 9), pady=4, cursor="hand2")
-
-            def paint():
-                b.config(text="On" if s[key] else "Off", bg=self.HOT if s[key] else "#343948",
-                         fg="white" if s[key] else self.SOFT)
-            b.bind("<Button-1>", lambda e: (s.set(key, not s[key]), paint()))
-            b.pack(side="right")
-            paint()
+            ui.Switch(row(text), lambda: s[key], lambda: s.set(key, not s[key])).pack(side="right")
 
         def choice(key, text, options, say=str):
             r, made = row(text), []
 
             def paint():
                 for v, b in made:
-                    b.config(bg=self.HOT if s[key] == v else "#343948", fg="white" if s[key] == v else self.SOFT)
+                    b.config(bg=self.HOT if s[key] == v else self.GREY, fg="white" if s[key] == v else self.SOFT)
             for v in reversed(options):
-                b = tk.Label(r, text=say(v), font=system.ui("semi", 9), padx=10, pady=4, cursor="hand2")
+                b = ui.Button(r, say(v), size=9, padx=10, pady=5)
                 b.bind("<Button-1>", lambda e, v=v: (s.set(key, v), paint()))
                 b.pack(side="right", padx=(4, 0))
                 made.append((v, b))
             paint()
 
-        self._head(f, "Sounds")
+        group("Sounds")
         switch("sound_valid", "Beep when a ticket is valid")
         switch("sound_invalid", "Beep when a ticket is invalid")
-        self._head(f, "Showing what's wrong")
+        group("Showing what's wrong")
         switch("boxes", "Boxes around what's wrong")
         switch("arrow", "Arrow from the cursor to the box")
         switch("pulse", "Pulse when a box appears")
         choice("colour", "Box and arrow colour", list(s.COLOURS))
         switch("keys", "Keys: E to accept, reject or kick, Q to cancel")
         switch("hint", "Remind me of the keys if I'm on a ticket for a while")
-        self._head(f, "Roleplay")
+        group("Roleplay")
         switch("sell", "Ticket machine: sell passengers a new ticket if theirs is invalid. Just for fun, you don't earn anything")
-        self._head(f, "Panel and journey")
+        group("Panel and journey")
         choice("place", "Panel position", s.PLACES)
         switch("advice", "Say when to check tickets")
+        switch("scroll", "Remind me to scroll the timetable until every stop is read")
+        switch("summary", "Summary of the trip at the end of each route")
         switch("guard", "Stop me checking tickets while guarding")
         switch("sound_alarm", "Alarm sound if I try")
         choice("back", "Be back at the doors this long before arriving", s.BACK, lambda v: f"{v}s")
-        b = tk.Label(row("Changed to a different service?"), text="New train", font=system.ui("semi", 9),
-                     bg="#343948", fg=self.INK, padx=12, pady=4, cursor="hand2")
+        b = ui.Button(row("Changed to a different service?"), "New train", size=9, padx=12, pady=5)
         b.bind("<Button-1>", lambda e: (self.new_train(), b.config(text="Done"), b.after(1200, lambda: b.config(text="New train"))))
         b.pack(side="right")
         if not self.updates:
             return
-        self._head(f, "Updates")
+        group("Updates")
         auto = self.updates.updater.auto
         switch("updates", "Update by itself, when it starts or once Roblox is closed" if auto else "Look for updates")
         r = row("")
-        say, go = r.winfo_children()[0], tk.Label(r, font=system.ui("semi", 9), padx=12, pady=4, cursor="hand2")
+        say, go = r.winfo_children()[0], ui.Button(r, size=9, padx=12, pady=5)
         go.pack(side="right")
         go.bind("<Button-1>", lambda e: self.updates.asked.set() if not self.updates.ready
                 else self.updates.restart() if auto else webbrowser.open(update.PAGE))
@@ -699,7 +683,7 @@ class Window:
         def paint():
             up = self.updates
             say.config(text=f"Version {up.version or '...'}" + (f". {up.said}" if up.said else ""), fg=self.SOFT)
-            go.config(text=("Update now" if auto else "Download") if up.ready else "Check now", bg=self.HOT if up.ready else "#343948", fg="white" if up.ready else self.INK)
+            go.config(text=("Update now" if auto else "Download") if up.ready else "Check now", bg=self.HOT if up.ready else self.GREY, fg="white" if up.ready else self.INK)
             say.after(500, paint)
         paint()
 
@@ -711,16 +695,17 @@ class Window:
         with self.journeys.lock:
             every = [(i, dict(j, stops=[dict(x) for x in j["stops"]])) for i, j in enumerate(self.journeys.all)][::-1]
             now, earned = self.journeys.points, self.journeys.earned
-        self.score.config(text="Past journeys" + (
-            f"   \u2022   {now:,} points, {earned:,} earned since you opened this" if now is not None else ""))
+        crowds = [passengers(j) for _, j in every]
+        for box, n in zip(self.score, (sum(crowds), len(every), max(crowds, default=0), now, None if now is None else earned)):
+            box.set("-" if n is None else f"{n:,}")
         keep = self.trips.selection()
         self.shown = {str(i): j for i, j in every}
         self.trips.delete(*self.trips.get_children())
         for i, j in every:
             when = f"{j['started'][8:10]}/{j['started'][5:7]} at {j['started'][11:16]}"
             self.trips.insert("", "end", iid=str(i), values=(
-                when, j["train"] or "Unknown", *self._ends(j), len(j["stops"]), mean([x["run"] for x in j["stops"] if x["run"]]),
-                mean([x["guarding"] for x in j["stops"] if x["guarding"]]), j["valid"], j["invalid"],
+                when, j["train"] or "Unknown", *self._ends(j), len(j["stops"]), passengers(j), j["valid"], j["invalid"],
+                mean([x["run"] for x in j["stops"] if x["run"]]), mean([x["guarding"] for x in j["stops"] if x["guarding"]]),
                 f"{j['points']:,}" if "points" in j else ""))
         pick = keep[0] if keep and keep[0] in self.shown else (str(every[0][0]) if every else None)
         if pick:
@@ -747,5 +732,8 @@ class Window:
         pick = self.trips.selection()
         j = self.shown.get(pick[0]) if pick else None
         self.which.config(text=f"Stops on {j['train'] or 'this journey'}" if j else "No journeys yet. They appear here once you've worked a station.")
+        n = passengers(j) if j else 0
+        self.people.config(text=f"{n} passenger{'' if n == 1 else 's'} checked: {j['valid']} valid, {j['invalid']} invalid" + (
+            f", {j['check']} it couldn't read" if j.get("check") else "") if j else "")
         for x in j["stops"] if j else ():
             self.stops.insert("", "end", values=(x["at"], x["name"], clock(x["run"]), clock(x["guarding"])))

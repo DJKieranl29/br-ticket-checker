@@ -36,6 +36,16 @@ def draw(d, at, sign, size, ink, back):
     elif sign == "\ue7c1":                                  # flag
         line(-.6, -.85, -.6, .9)
         line(-.6, -.75, .75, -.75, .4, -.3, .75, .15, -.6, .15)
+    elif sign == "\ue8ec":                                  # ticket
+        line(-.9, -.5, .9, -.5, .9, .5, -.9, .5, -.9, -.5)
+        line(.3, -.45, .3, .45, width=max(1, w // 2))
+    elif sign in ("\ue916", "\ue81c"):                      # clock
+        d.ellipse(p(-.85, -.85)[0] + p(.85, .85)[0], outline=ink, width=w)
+        line(0, -.45, 0, .05, .35, .25)
+    elif sign == "\ue946":                                  # information
+        d.ellipse(p(-.85, -.85)[0] + p(.85, .85)[0], outline=ink, width=w)
+        line(0, -.05, 0, .42)
+        line(0, -.42, 0, -.41)
     else:                                                   # train
         d.rounded_rectangle(p(-.65, -.9)[0] + p(.65, .55)[0], size * .16, outline=ink, width=w)
         line(-.6, -.05, .6, -.05)

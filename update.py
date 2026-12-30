@@ -259,7 +259,7 @@ class Updater:
 class Checker(threading.Thread):
     """Looks for updates now and then. Restarts only when Roblox has been closed for a while."""
 
-    def __init__(self, stop, on, playing, restart, updater=None, every=900, idle=60):
+    def __init__(self, stop, on, playing, restart, updater=None, every=300, idle=60):
         super().__init__(daemon=True)
         self.stop, self.on, self.playing, self.restart = stop, on, playing, restart
         self.updater, self.every, self.idle = updater or updates(), every, idle

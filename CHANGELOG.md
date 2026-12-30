@@ -2,6 +2,15 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.7.0 - 30 Dec 2026
+
+- **New look.** The window has a menu down the side, summary boxes at the top of the pages, and proper switches in **Settings**.
+- **New: trip summary.** At the end of each route it shows your points, passengers, valid and invalid tickets, stops and times.
+- **New:** total passengers for each journey, in **Journeys**.
+- **New:** a small message when there's an update, with **Update now** and **Dismiss**. It stays for 30 seconds and comes back every 30 minutes until you update.
+- **New:** if the timetable hasn't been read in full, it reminds you to open it and scroll through it.
+- **Fixed:** the red **GUARDING** cover sits exactly over the Accept button on every screen size.
+
 ## 1.6.5 - 30 Dec 2026
 
 - **Fixed:** a good Off-Peak ticket could be called invalid when "Off-Peak" was read with a letter wrong, mostly in a small window on an Intel Mac.

@@ -50,6 +50,12 @@ def search(grab, box):
         tall = b - t
         beside = [l for l in labels if l[1][0] > right and abs(l[1][1] + l[1][3] - t - b) < tall]
         act = target(beside, E)
+        if not act:                                     # dark writing next to white is easily missed, so read it alone
+            x0, y0 = int(right + tall * .4), max(0, int(t - tall * .6))
+            only = pic.crop((x0, y0, min(pic.width, int(right + tall * 14)), min(pic.height, int(b + tall * .6))))
+            for again in (2, 3):
+                act = act or target([(m[2], (m[3][0] + x0, m[3][1] + y0, m[3][2] + x0, m[3][3] + y0))
+                                     for m in c.ocr(only, scale=again)], E)
         if not act:
             continue
         al, at, ar, ab = act[1]
@@ -59,6 +65,33 @@ def search(grab, box):
                ((red > 120) & (red - green > 45) & (red - blue > 35)).mean()) > .3:
             return [(s, (l + x, t + y, r_ + x, b + y)) for s, (l, t, r_, b) in (stay, act)]
     return []
+
+
+def edges(grab, box):
+    """The real edges of the Accept, Reject or Kick button inside the window, by its colour, or None."""
+    found = search(grab, box)
+    if not found:
+        return None
+    (_, stay), (_, (l, t, r, b)) = found
+    tall = b - t
+    x0, y0 = int(stay[2] + tall * .3), int(t - 1.5 * tall)
+    x1, y1 = min(box[2] - box[0], int(r + 2.5 * tall)), min(box[3] - box[1], int(b + 1.5 * tall))
+    a = np.asarray(grab((box[0] + x0, box[1] + y0, box[0] + x1, box[1] + y1)).convert("RGB")).astype(int)
+    l, t, r, b = int(l - x0), int(t - y0), int(r - x0), int(b - y0)
+    fill = np.median(a[t:b, l:r].reshape(-1, 3), 0)
+    same = abs(a - fill).max(2) < 45
+    across, down = same[t:b].mean(0) > .6, same[:, l:r].mean(1) > .6
+
+    def walk(line, i, step, gap):
+        """The last place it's still the button, going one way, past anything drawn on it that's under gap wide."""
+        last = i
+        while 0 <= i < len(line) and abs(i - last) <= gap:
+            last = i if line[i] else last
+            i += step
+        return last
+    left, right = walk(across, l, -1, tall * 1.4), walk(across, r, 1, tall * .5)
+    top, low = walk(down, t, -1, tall * .4), walk(down, b, 1, tall * .4)
+    return x0 + left, y0 + top, x0 + right + 1, y0 + low + 1
 
 
 def button_box(pic):

@@ -228,6 +228,9 @@ class Trip:
             self.at, self.since, self.exact, self.last_run, self.delay = sched.current, now, False, None, 0
             if self.journeys:
                 self.journeys.arrived(sched.train, self.name(sched, self.at), None, self.route(sched))
+        if self.journeys and self.state == "station" and sched.bottom and self.at in sched.rows and self.at == sched._times()[-1] \
+                and not self._first(sched) and now - (self.cue_at or 0) > 8:
+            self.journeys.complete()        # the last stop, and nothing left to do with the doors
         if self.state == "station" and now - self.since > 5400 or self.state == "running" and now - self.since > 1800:
             self.forget()
 

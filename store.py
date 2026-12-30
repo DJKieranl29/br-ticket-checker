@@ -30,7 +30,7 @@ def save(path, data):
 class Settings:
     DEFAULTS = {"sound_valid": True, "sound_invalid": True, "boxes": True, "arrow": True, "pulse": True,
                 "colour": "Purple", "advice": True, "back": 30, "place": "Bottom right", "keys": True, "hint": True,
-                "guard": True, "sound_alarm": True, "updates": True, "sell": False,
+                "guard": True, "sound_alarm": True, "updates": True, "summary": True, "scroll": True, "sell": False,
                 "table": [], "names": {}, "areas": {}}          # where the timetable is and what stations are called, if corrected
     COLOURS = {"Purple": "#a020ff", "Pink": "#ff2bd6", "Cyan": "#00d5ff", "Lime": "#8dff00"}
     PLACES = ("Bottom right", "Top right")
@@ -60,6 +60,11 @@ class Settings:
         save(self.path, self.data)
 
 
+def passengers(j):
+    """How many people you checked on a journey, whatever the result."""
+    return j["valid"] + j["invalid"] + j.get("check", 0)
+
+
 class Journeys:
     """One entry per train: its stops with timings, and the tickets checked on it."""
     KEEP = 200
@@ -69,6 +74,7 @@ class Journeys:
         self.path, self.clock, self.lock = path, clock, threading.RLock()
         self.all, self.open, self.last = load(path, []), None, None
         self.points = self.before = None                # your points now, and before they last changed
+        self.done = None                                # the journey that's just ended, for the summary
         self.earned = self.gain = 0                     # since the program opened, and at the last change
 
     def current(self, train=""):
@@ -90,9 +96,19 @@ class Journeys:
             self.open["seen"] = now.isoformat(timespec="seconds")
             return self.open
 
+    def complete(self):
+        """Worked to the end of the route. Once for each journey, and not for one you only just joined."""
+        with self.lock:
+            j = self.open
+            if j and not j.get("summed") and len(j["stops"]) > 1:
+                j["summed"] = True
+                self.done = j
+                self._write()
+
     def finish(self):
         with self.lock:
             if self.open:
+                self.complete()
                 self.open["ended"] = True
                 self._write()
             self.open = self.last = None
@@ -127,7 +143,7 @@ class Journeys:
             j, key = self.current(train), verdict.lower()
             if fix and self.last and j[self.last]:
                 j[self.last] -= 1
-            j[key] += 1
+            j[key] = j.get(key, 0) + 1
             self.last = key
             self._write()
 
@@ -208,6 +224,11 @@ class Tickets:
                 if right and t["verdict"] in ("VALID", "INVALID") and t["verdict"] != right and not t["wrong"]:
                     t["wrong"] = f"Should be {right.lower()}"       # so it was this checker that got it wrong
                 self._write()
+
+    def told(self, since):
+        """How many times the game has told you off since then."""
+        with self.lock:
+            return sum(bool(t.get("game")) and t["at"] >= since for t in self.all)
 
     def _picture(self, tid, img):
         try:

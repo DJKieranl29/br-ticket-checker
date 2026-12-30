@@ -68,7 +68,7 @@ Smartcards: tap the card to scan it first. It then reads the details that pop up
 | **Wrong?** on the panel | Marks the ticket you're on as one the checker got wrong. Click again to undo |
 | **Cog** on the panel | Opens tickets, journeys, timings and settings |
 | **X** on the panel | Closes the checker |
-| **Restart** at the top of the window | Closes the checker and opens it again |
+| **Restart** at the bottom of the menu | Closes the checker and opens it again |
 
 Q and E only work with the game in front and a ticket open. Wait for the result before pressing E. Don't type in the game's chat with a ticket open.
 
@@ -90,7 +90,7 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 ## The window (cog)
 
 - **Tickets:** every ticket you've checked, with a picture, what was read and why it got its result. Mark mistakes and add notes here.
-- **Journeys:** your past journeys: where each train ran from and to, its stops, the tickets you checked and the points you earned. Points are read from the counter at the top right of the game, so keep it uncovered.
+- **Journeys:** your past journeys: where each train ran from and to, its stops, how many passengers you checked, valid and invalid, and the points you earned. At the end of each route a summary of the trip pops up. Points are read from the counter at the top right of the game, so keep it uncovered.
 - **Timings:** how long each run and stop takes.
 - **Debug:** see what it reads, and [put it right](#if-it-reads-something-wrong).
 - **Credits:** who made it.
@@ -105,6 +105,8 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 | Ticket machine | [Sell passengers a pretend ticket](#roleplay-ticket-machine) when theirs is invalid. Off unless you turn it on |
 | Panel position | Bottom right or top right |
 | Say when to check tickets | The journey advice |
+| Remind me to scroll the timetable | A message until every stop has been read |
+| Summary of the trip | The totals at the end of each route |
 | Stop me checking tickets while guarding | The alarm and covered button |
 | Alarm sound if I try | The alarm's sound only |
 | Be back at the doors | How long before arriving it warns you |
@@ -127,6 +129,8 @@ Drag the machine to move it. The checker ignores whatever is behind it, so keep 
 ## Updates
 
 **On Windows,** it updates itself from this page's [releases](https://github.com/DJKieranl29/br-ticket-checker/releases) when it starts, and once Roblox has been closed for a minute. It never restarts while Roblox is open unless you press **Update now**. An update can take a minute, and the starting box says what it's doing. Each one is checked and test-run before it replaces the old version. If it doesn't work, you stay on the one you have.
+
+While you play, a small message tells you when there's an update, with **Update now** and **Dismiss**. It goes after 30 seconds and comes back every 30 minutes.
 
 Automatic updates mean it runs new code from this page without asking. Turn off **Update by itself** if you'd rather choose.
 
