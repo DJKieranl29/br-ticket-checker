@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 from pathlib import Path
 
 import update as U
@@ -91,7 +92,14 @@ ok("unsigned: when you press the button", up.apply(True) and version() == "99.0.
 os.chmod(home, 0o555)
 ok("somewhere it can't write: says so", not U.MacRelease(up.exe, "1.0.0", data).can)
 os.chmod(home, 0o755)
-said = U.Release(up.exe, "1.0.0", data).look()
-ok("reaches the real GitHub", said[1] != "Couldn't reach GitHub", said)
+try:
+    U.Release._open(U.LATEST, 20).close()
+    said = "yes"
+except urllib.error.HTTPError as e:                     # it answered, so the connection's fine
+    said = "yes, but too many have asked from here" if e.code in (403, 429) else repr(e)
+except OSError as e:
+    said = repr(e)
+print("    GitHub:", said)
+ok("reaches the real GitHub", said.startswith("yes"), said)
 print("failed:", bad)
 sys.exit(bad > 0)
