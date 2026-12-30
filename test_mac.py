@@ -237,7 +237,7 @@ def drive():
             time.sleep(.1)
         m.button(False)
         # there are no points in the pretend game, so it has to say so and change nothing
-        ok("a drawn box is tried", wait(lambda: finder.news and finder.news[0] == debug.LOST, 15), finder.news)
+        ok("a drawn box is tried", wait(lambda: finder.news and finder.news[:2] == debug.LOST, 15), finder.news)
         ok("and not kept if it can't be read", "points" not in overlay.settings["areas"], overlay.settings["areas"])
         time.sleep(2)
         shoot("12-drawn")
