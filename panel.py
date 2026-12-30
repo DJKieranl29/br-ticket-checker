@@ -701,18 +701,18 @@ class Window:
         if not self.updates:
             return
         group("Updates")
-        auto = self.updates.updater.auto
+        auto, can = self.updates.updater.auto, self.updates.updater.can
         switch("updates", "Update by itself, when it starts or once Roblox is closed" if auto else "Look for updates")
         r = row("")
         say, go = r.winfo_children()[0], ui.Button(r, size=9, padx=12, pady=5)
         go.pack(side="right")
         go.bind("<Button-1>", lambda e: self.updates.asked.set() if not self.updates.ready
-                else self.updates.restart() if auto else webbrowser.open(update.PAGE))
+                else self.updates.now() if can else webbrowser.open(update.PAGE))
 
         def paint():
             up = self.updates
             say.config(text=f"Version {up.version or '...'}" + (f". {up.said}" if up.said else ""), fg=self.SOFT)
-            go.config(text=("Update now" if auto else "Download") if up.ready else "Check now", bg=self.HOT if up.ready else self.GREY, fg="white" if up.ready else self.INK)
+            go.config(text=("Update now" if can else "Download") if up.ready else "Check now", bg=self.HOT if up.ready else self.GREY, fg="white" if up.ready else self.INK)
             say.after(500, paint)
         paint()
 

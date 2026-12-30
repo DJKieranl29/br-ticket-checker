@@ -2,6 +2,11 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.9.3 - 30 Dec 2026
+
+- **Mac: updates now install by themselves,** and **Update now** works. You need to download this version by hand first, and allow it again once. After that your permissions should stay.
+- **Mac, fixed:** not finding updates because it "Couldn't reach GitHub".
+
 ## 1.9.2 - 30 Dec 2026
 
 - **New:** the driver card turns green at a platform, and shows when you leave and where's next.

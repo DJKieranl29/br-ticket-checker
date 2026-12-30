@@ -42,7 +42,9 @@ To close it, click the **X** on the panel. To remove it, delete the exe and the 
    - **Accessibility** and **Input Monitoring** are only for the Q and E keys. Leave them off to click the buttons yourself, and turn **Keys** off in Settings so it stops asking.
 5. **Close it and open it again**, then open British Railway. The panel appears at the bottom right of the game.
 
-There's no Dock icon while it runs. A Mac version doesn't install updates by itself: Settings tells you when there's a new one, and **Download** opens the page. After replacing the app, macOS may need you to allow it again. If it's already in one of those lists, remove it with the minus button first.
+There's no Dock icon while it runs. It updates itself, as long as it's in your Applications folder.
+
+**Coming from 1.9.2 or older?** Download it by hand this once, and replace the old app. macOS will ask you to allow it again. If it's already in one of those lists, remove it with the minus button first. Later updates should keep your permissions.
 
 ## Your first shift
 

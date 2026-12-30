@@ -50,6 +50,21 @@ jobs:
           "dist/Ticket checker.app/Contents/MacOS/ticket-checker" --selftest
           codesign -dv "dist/Ticket checker.app" 2>&1 | head -8
           du -sh "dist/Ticket checker.app"
+      - name: Updates, signed with a certificate made up for this test
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir made; export MAC_CERT_PASS=test
+          cert() { openssl req -x509 -newkey rsa:2048 -nodes -keyout made/k.pem -out made/c.pem -days 30 -subj "/CN=$1" -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" 2> /dev/null
+            openssl pkcs12 -export -inkey made/k.pem -in made/c.pem -out made/c.p12 -passout pass:test -name "$1" -legacy 2> /dev/null || openssl pkcs12 -export -inkey made/k.pem -in made/c.pem -out made/c.p12 -passout pass:test -name "$1"
+            export MAC_CERT=$(base64 -i made/c.p12); }
+          copy() { ditto "dist/Ticket checker.app" "made/$1/Ticket checker.app"; plutil -replace CFBundleShortVersionString -string "$2" "made/$1/Ticket checker.app/Contents/Info.plist"; }
+          copy signed 1.0.0; copy newer 99.0.0; copy unsigned 1.0.0; copy stranger 99.0.0
+          codesign --force --deep --sign - "made/unsigned/Ticket checker.app"
+          cert "Ticket checker test"; bash sign.sh "made/signed/Ticket checker.app"; bash sign.sh "made/newer/Ticket checker.app"
+          cert "Someone else"; bash sign.sh "made/stranger/Ticket checker.app"
+          # nobody else's Mac has the certificate list of the Python it was built with
+          export SSL_CERT_FILE=/nowhere SSL_CERT_DIR=/nowhere
+          python test_macupdate.py made/{signed,newer,unsigned,stranger}"/Ticket checker.app"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

@@ -635,12 +635,13 @@ def main(screen=None):
         table.journeys.finish()
 
     again = []                                          # set to restart: how to start the next copy
-    updates = update.Checker(stop, lambda: settings["updates"], lambda: bool(system.playing()), lambda: again.append("--update"))
+    updates = update.Checker(stop, lambda: settings["updates"], lambda: bool(system.playing()), lambda: again.append("--idle"))
+    updates.now = lambda: again.append("--update")
     updates.start()
     finder = debug.Debug(root, settings, table, Highlights.CLEAR)
     window = panel.Window(root, settings, table.journeys, times, new_train, table.tickets, updates, table, finder,
                           lambda: again.append("--restart"))
-    pop = notice.Update(root, lambda: again.append("--update") if updates.updater.auto else webbrowser.open(update.PAGE), updates.updater.auto)
+    pop = notice.Update(root, lambda: again.append("--update") if updates.updater.can else webbrowser.open(update.PAGE), updates.updater.can)
     end, ask = notice.Summary(root), notice.Scroll(root)
     choose = notice.Choose(root, settings)
     chip = notice.Chip(root, lambda: choose.show(state["box"]))
@@ -753,7 +754,7 @@ def main(screen=None):
         root.after(15, tick)
 
     tick()
-    if not {"--restart", "--update"} & set(sys.argv):   # a fresh start, not one in the middle of a trip
+    if not {"--restart", "--update", "--idle"} & set(sys.argv):   # a fresh start, not one in the middle of a trip
         root.after(400, lambda: choose.show(state["box"]))
     if screen:
         screen.ready(lambda: window.show("Changelog"))

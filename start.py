@@ -1,5 +1,6 @@
 """Starts the checker, updating it first."""
 import sys
+import webbrowser
 
 import system
 import update
@@ -44,9 +45,9 @@ def selftest():
 def main():
     if "--selftest" in sys.argv:
         sys.exit(selftest())
-    # --update: put the update in, even with automatic ones off. --restart: just the Restart button
+    # --update: you pressed Update now. --idle: Roblox was closed, so it's a good time. --restart: just the Restart button
     restarted, updated = "--update" in sys.argv, "--updated" in sys.argv
-    waits = restarted or updated or "--restart" in sys.argv      # the last copy may still be closing
+    waits = restarted or updated or bool({"--restart", "--idle"} & set(sys.argv))      # the last copy may still be closing
     update.say("Starting...")
     # a second copy would press the buttons twice
     if not system.alone(15 if waits else 0):
@@ -71,9 +72,11 @@ def main():
         up = update.updates()
         update.say("Looking for updates...", .1)
         try:
-            if wait(up.apply):
+            if wait(lambda: up.apply(restarted)):
                 update.relaunch("--updated", *(["--restart"] if waits else []))     # what's loaded so far is still the old version
                 return
+            if restarted and system.MAC and up.look()[0]:
+                webbrowser.open(update.PAGE)            # it couldn't do it, so you can
         except Exception as e:                          # an update must never stop it from starting
             up.log(f"update failed: {e!r}")
     update.say("Loading the ticket reader...", .85)

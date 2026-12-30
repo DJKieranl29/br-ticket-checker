@@ -9,6 +9,8 @@ import json
 import os
 import platform
 import re
+import shutil
+import ssl
 import subprocess
 import sys
 import threading
@@ -25,6 +27,7 @@ LATEST = "https://api.github.com/repos/DJKieranl29/br-ticket-checker/releases/la
 PAGE = "https://github.com/DJKieranl29/br-ticket-checker/releases/latest"
 MAC = sys.platform == "darwin"
 FILE = "br-ticket-checker.exe" if not MAC else f"br-ticket-checker-mac-{'apple' if platform.machine() == 'arm64' else 'intel'}.zip"
+CERTS = "/etc/ssl/cert.pem" if MAC else None         # who to trust: the app has no list of its own there
 HIDE = 0 if MAC else 0x08000000                     # no black window flashing up on Windows
 NEEDS = "requirements.txt"
 QUIET = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "PYTHONUTF8": "1",
@@ -46,7 +49,10 @@ def fresh():
 
 def relaunch(*how):
     """Start again, updating first unless that's just been done."""
-    if EXE and not MAC:
+    if EXE and MAC:                                 # as if you'd opened it, so macOS knows whose permissions to use
+        subprocess.Popen(["open", "-n", str(Path(sys.executable).parents[2]), "--args", *(how or ("--update",))])
+        return
+    if EXE:
         ctypes.windll.kernel32.SetDllDirectoryW(None)
     subprocess.Popen([sys.executable] + ([] if EXE else [str(HERE / "start.py")]) + list(how or ("--update",)), cwd=DATA if EXE else HERE,
                      env=fresh())
@@ -74,8 +80,7 @@ def say(text=None, part=None):
 
 class Release:
     """Updates the .exe from the newest release."""
-    # A Mac forgets the permissions you gave an unsigned app when it changes, so there it only tells you.
-    auto = not MAC
+    auto = can = True                               # whether it updates by itself, and whether it can when you ask
 
     def __init__(self, exe=None, version=VERSION, data=DATA, latest=LATEST, test=None):
         self.exe, self.now, self.data, self.latest = Path(exe or sys.executable), version, Path(data), latest
@@ -92,7 +97,8 @@ class Release:
 
     @staticmethod
     def _open(url, wait):
-        return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "br-ticket-checker"}), timeout=wait)
+        return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "br-ticket-checker"}), timeout=wait,
+                                      context=ssl.create_default_context(cafile=CERTS) if CERTS else None)
 
     def look(self):
         """(the newer version or "", what to tell you)"""
@@ -116,15 +122,26 @@ class Release:
         self.found = file["browser_download_url"], file["digest"][7:].lower()
         return tag, "Update ready"
 
-    def apply(self):
-        """Swap this .exe for the newest one, once it's proved to work. True if it changed."""
-        if not self.auto:
-            return False
+    def tidy(self):
         for left in (self.old, self.new):
             try:
                 left.unlink(missing_ok=True)
             except OSError:
                 pass                                    # the last one is still closing: next time
+
+    def swap(self):
+        self.exe.replace(self.old)                      # Windows lets a running .exe be renamed, not replaced
+        try:
+            self.new.replace(self.exe)
+        except OSError:
+            self.old.replace(self.exe)
+            raise
+
+    def apply(self, asked=False):
+        """Swap this copy for the newest one, once it's proved to work. True if it changed. asked: you pressed the button."""
+        if not (self.auto or asked and self.can):
+            return False
+        self.tidy()
         tag, said = self.look()
         if not tag:
             if said != "Up to date":
@@ -156,28 +173,88 @@ class Release:
             self.new.unlink(missing_ok=True)
             return False
         try:
-            self.exe.replace(self.old)                  # Windows lets a running .exe be renamed, not replaced
-            try:
-                self.new.replace(self.exe)
-            except OSError:
-                self.old.replace(self.exe)
-                raise
+            self.swap()
         except OSError as e:
             self.log(f"couldn't swap in {tag}: {e}")
+            if MAC:                                     # macOS won't have it, so don't keep restarting to try
+                self.skip.write_text(tag)
             return False
         self.log(f"updated {self.now} to {tag}")
         return True
 
-    @staticmethod
-    def _test(exe):
+    def _test(self, exe):
         try:
             return subprocess.run([str(exe), "--selftest"], env={**fresh(), "PYINSTALLER_SUPPRESS_SPLASH_SCREEN": "1"}, timeout=120, creationflags=HIDE).returncode in (0, 3)
         except (OSError, subprocess.TimeoutExpired):
             return False
 
 
+class MacRelease(Release):
+    """Updates the Mac app. macOS ties the permissions you gave it to who signed it, so it only goes in by itself
+    when it's signed by the same certificate as this one. Otherwise it waits to be asked."""
+    ID = "io.github.djkieranl29.br-ticket-checker"
+
+    def __init__(self, exe=None, *a, **k):
+        super().__init__(exe, *a, **k)
+        self.app = self.exe.parents[2]
+        self.new = self.data / "update.zip"
+        self.fresh, self.old = (self.app.with_name(f".{self.app.stem} {what}.app") for what in ("new", "old"))
+        self.rule = self.signer(self.app)
+        # opened straight from Downloads, macOS runs a hidden copy that can't be changed
+        self.can = "/AppTranslocation/" not in str(self.app) and os.access(self.app.parent, os.W_OK) and os.access(self.app, os.W_OK)
+        self.auto = self.can and bool(self.rule)
+
+    @staticmethod
+    def _run(*cmd, wait=120):
+        try:
+            r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, errors="replace", timeout=wait)
+            return r.returncode == 0, r.stdout + r.stderr
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return False, str(e)
+
+    def signer(self, app):
+        """What macOS recognises this app by, or "" if that changes with every version."""
+        m = re.search(r"^designated => (.*)$", self._run("codesign", "-d", "-r-", app)[1], re.M)
+        return m[1].strip() if m and "certificate" in m[1] else ""
+
+    def tidy(self):
+        self.new.unlink(missing_ok=True)
+        for left in (self.old, self.fresh):
+            shutil.rmtree(left, ignore_errors=True)
+
+    def _test(self, file):
+        """Unpack it, check it's whole and signed by the same people, and that it runs."""
+        good, out = self._run("ditto", "-x", "-k", file, self.data / "update")
+        try:
+            app = self.data / "update" / "Ticket checker.app"
+            good = good and app.exists() and self._run("codesign", "--verify", "--deep", "--strict", app)[0]
+            if good and self.rule and not self._run("codesign", "--verify", f"-R={self.rule}", app)[0]:
+                self.log("the update is signed by someone else")
+                good = False
+            if not good or not super()._test(app / "Contents/MacOS" / self.exe.name):
+                return False
+            good, out = self._run("ditto", app, self.fresh)
+            return good
+        finally:
+            shutil.rmtree(self.data / "update", ignore_errors=True)
+            if not good:
+                self.log(out[-300:])
+
+    def swap(self):
+        self.app.rename(self.old)
+        try:
+            self.fresh.rename(self.app)
+        except OSError:
+            self.old.rename(self.app)
+            raise
+        self.new.unlink(missing_ok=True)
+        if not self.rule:                               # it'll have to ask again, and an old entry would get in the way
+            for what in ("ScreenCapture", "Accessibility", "ListenEvent"):
+                self._run("tccutil", "reset", what, self.ID, wait=10)
+
+
 class Updater:
-    auto = True
+    auto = can = True
 
     def __init__(self, folder=HERE, python=None):
         self.folder = Path(folder)
@@ -227,7 +304,7 @@ class Updater:
             pass
         return new, "Update ready"
 
-    def apply(self):
+    def apply(self, asked=False):
         """Move to the newest version, or stay on this one if it doesn't work. True if it changed."""
         new, said = self.look()
         if not new:
@@ -262,6 +339,7 @@ class Checker(threading.Thread):
     def __init__(self, stop, on, playing, restart, updater=None, every=300, idle=60):
         super().__init__(daemon=True)
         self.stop, self.on, self.playing, self.restart = stop, on, playing, restart
+        self.now = restart                          # for when you ask for it yourself
         self.updater, self.every, self.idle = updater or updates(), every, idle
         self.ready, self.said, self.version, self.asked = "", "", "", threading.Event()
 
@@ -284,7 +362,7 @@ class Checker(threading.Thread):
 
 
 def updates():
-    return Release() if EXE else Updater()
+    return Updater() if not EXE else MacRelease() if MAC else Release()
 
 
 def setting():

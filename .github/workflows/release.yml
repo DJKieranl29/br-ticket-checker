@@ -75,8 +75,12 @@ jobs:
             if grep "^FAIL" out.txt; then exit 1; fi
           done
       - name: Build
+        env:
+          MAC_CERT: ${{ secrets.MAC_CERT }}
+          MAC_CERT_PASS: ${{ secrets.MAC_CERT_PASS }}
         run: |
           python -m PyInstaller --noconfirm --clean br-ticket-checker.spec
+          bash sign.sh "dist/Ticket checker.app"
           "dist/Ticket checker.app/Contents/MacOS/ticket-checker" --selftest
           codesign --verify --deep "dist/Ticket checker.app"
           ditto -c -k --keepParent "dist/Ticket checker.app" br-ticket-checker-mac-${{ matrix.chip }}.zip
