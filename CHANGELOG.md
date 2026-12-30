@@ -2,6 +2,10 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.6.4 - 30 Dec 2026
+
+- **Fixed:** "can't read the date" on a ticket with a clear date. On some screens the game's writing is bigger, and today's date at the bottom right was being cut off.
+
 ## 1.6.3 - 30 Dec 2026
 
 - **New:** a **Restart** button at the top right of the window (press the cog).

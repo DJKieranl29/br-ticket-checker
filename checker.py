@@ -661,18 +661,32 @@ def _uk_dates(s):
 
 
 def read_rules(img):
+    """What's valid today. The box is bigger on some screens, which cuts the start off its writing: then look wider."""
+    r, start = _rules(img, 143)
+    if r.today and start is not None and start >= 3:
+        return r
+    wide, start = _rules(img, 185, True)
+    return wide if wide.today and start is not None else r
+
+
+def _rules(img, wide, lined_up=False):
+    """(rules, how far in the date starts). lined_up: only what starts level with the date, so no scenery."""
     W, H = img.size
     k = H / 1080
-    crop = img.crop((int(W - 143 * k), int(H - 300 * k), int(W - 7 * k), int(H - 7 * k)))
+    crop = img.crop((int(W - wide * k), int(H - 300 * k), int(W - 7 * k), int(H - 7 * k)))
     arr = np.asarray(crop).astype(int)
     r, types, dates = Rules(), False, []
-    for _, _, s, (l, t, rr, b) in ocr(crop, invert=True):
+    lines = ocr(crop, invert=True)
+    start = next((l[3][0] for l in lines if _uk_dates(l[2]) or re.match(r"\d{0,2}/\d{2}/20\d\d", l[2])), None)
+    if lined_up and start is not None:
+        lines = [l for l in lines if abs(l[3][0] - start) < 12 * k]
+    for _, _, s, (l, t, rr, b) in lines:
         ds = _uk_dates(s)
         dates += ds
         if "validity" in s.lower():
             types = True
             continue
-        if not types and not re.match(r"[^\w(]+(Anytime|Off-?Peak|Super|Advance|First Class)", s):
+        if not types and not re.match(r"(?i)[^\w(]+(Anytime|Off-?Peak|Super|Advance|First Class)", s):
             continue                    # scenery, or the heading is covered by a popup
         name = re.sub(r"^[^A-Za-z]+", "", s)
         if not name:
@@ -690,7 +704,7 @@ def read_rules(img):
         r.today = dates[0]
     elif dates:                     # today's date is covered up: only the limit is showing
         r.returns_until = dates[0]
-    return r
+    return r, None if start is None else start / k
 
 
 # ---------- schedule (bottom left) ----------

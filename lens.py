@@ -118,7 +118,7 @@ def see(grab, box, part, rect):
 def _places(W, H):
     k = H / 1080
     return {"cards": ("ticket", (int(W * .12), int(H * .12), int(W * .88), int(H * .93))),
-            "types": ("types", (int(W - 145 * k), int(H - 302 * k), W, H)),
+            "types": ("types", (int(W - 187 * k), int(H - 302 * k), W, H)),
             "hint": ("buttons", (int(W / 2 - 190 * k), int(H - 80 * k), int(W / 2 + 190 * k), int(H - 42 * k))),
             "prompt": ("buttons", c.prompt_box(W, H))}
 

@@ -29,6 +29,15 @@ for left in range(1, len(STOPS)):
 rules = c.read_rules(screen())
 ok("valid types", [c.norm(a) for a in rules.allowed] == ["anytime", "offpeak"] and not rules.first_area, rules)
 ok("valid dates", str(rules.today) == "2026-12-29" and str(rules.returns_until) == "2027-01-27", rules)
+for size in (1.06, 1.11, 1.2):                          # some screens show the box bigger, cutting off today's date
+    import lens
+    im = screen(ticket=False)
+    box = im.crop((1777, 923, 1920, 1080))
+    box = box.resize((round(box.width * size), round(box.height * size)))
+    im.paste(box, (1920 - box.width, 1080 - box.height))
+    big = c.read_rules(lens.frame(im.crop, (0, 0, 1920, 1080), "types"))
+    ok(f"valid types and dates {size} times the size", (big.today, big.returns_until, [c.norm(a) for a in big.allowed])
+       == (rules.today, rules.returns_until, ["anytime", "offpeak"]), big)
 for name, want, part, options in (
         ("good", c.VALID, "", dict(dest=("BGN", "BELMOND GREEN"))),
         ("station not served", c.INVALID, "To", {}),
