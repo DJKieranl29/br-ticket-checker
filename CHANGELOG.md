@@ -2,6 +2,11 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.6.5 - 30 Dec 2026
+
+- **Fixed:** a good Off-Peak ticket could be called invalid when "Off-Peak" was read with a letter wrong, mostly in a small window on an Intel Mac.
+- The Intel Mac download is back. There wasn't one for 1.6.4.
+
 ## 1.6.4 - 30 Dec 2026
 
 - **New: works on different screen sizes.** The game draws its tickets and boxes bigger or smaller depending on your screen, so it now measures that by itself. Tested from 720p to 4K, 1440p, ultrawide, and in a window.

@@ -84,8 +84,9 @@ for name, good in (("code needs two tickets", not once), ("codes learned", len(c
     bad += not good
     print("ok  " if good else "FAIL", name, "" if good else (once, codes.known, jam, part))
 for name, want in (("Anytime Day Retur", "Anytime Day Return"), ("Super Off-Peak Re", "Super Off-Peak Return"), ("Off-Peak Retum 1st", "Off-Peak Return 1st"),
-                   ("Advance Slngle", "Advance Single"), *((k, k) for k in ("", "Anytime Day", "Off-Peak", "Super Off-Peak Return 1st",
-                   "Off-peak Return", "Advance Single", "Anytime Day Single 1st", "Super Off-Peak Single"))):
+                   ("Advance Slngle", "Advance Single"), ("Off-peak Return", "Off-Peak Return"), ("OHf-Peak", "Off-Peak"),
+                   ("Super OH-Peak", "Super Off-Peak"), ("Off.Peak", "Off-Peak"), *((k, k) for k in ("", "Anytime Day", "Off-Peak", "Super Off-Peak Return 1st",
+                   "Advance Single", "Anytime Day Single 1st", "Super Off-Peak Single"))):
     good = c.proper_kind(name) == want
     bad += not good
     print("ok  " if good else "FAIL", f"type {name!r}", "" if good else c.proper_kind(name))

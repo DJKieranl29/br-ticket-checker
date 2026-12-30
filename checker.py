@@ -64,8 +64,9 @@ def same(a, b, need=85):
 
 # ---------- ticket ----------
 def proper_kind(kind):
-    """Finish off a "Return" or "Single" that was cut short or misread, as in "Anytime Day Retur"."""
-    words = kind.split()
+    """Finish off a "Return" or "Single" that was cut short or misread, as in "Anytime Day Retur", and put right
+    an "Off-Peak" with a letter wrong, as in "OHf-Peak"."""
+    words = re.sub(r"(?i)\bO\w{1,3}[^\w\s]?\s?Peak\b", "Off-Peak", kind).split()
     for i, w in enumerate(words[1:], 1):
         for full in ("Return", "Single"):
             if len(norm(w)) > 1 and norm(w) != full.lower() and (
@@ -690,7 +691,7 @@ def _rules(img, wide, lined_up=False):
             continue
         if not types and not re.match(r"(?i)[^\w(]+(Anytime|Off-?Peak|Super|Advance|First Class)", s):
             continue                    # scenery, or the heading is covered by a popup
-        name = re.sub(r"^[^A-Za-z]+", "", s)
+        name = proper_kind(re.sub(r"^[^A-Za-z]+|[^A-Za-z)]+$", "", s))
         if not name:
             continue
         if re.search(r"(?i)first.*(area|only)", name):
