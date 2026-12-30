@@ -2,6 +2,10 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.9.1 - 30 Dec 2026
+
+- **Fixed:** the driver card could show the station after next with the next station's miles, if it couldn't read the next one's time.
+
 ## 1.9.0 - 30 Dec 2026
 
 - **New: pick Guard or Driver** when it starts, and switch whenever you like: the small button on screen in driver mode, the arrows on the driver card, or the side of the main window.

@@ -71,6 +71,17 @@ for due in ("03:14", "03:11", "10:17", "21:41", "03:03", "17:59"):
     ok(f"slanted {due}", got == due, got)
 ok("there's no 03:74", driver.real("03:74") == driver.real("25:10") == "" and driver.real("23:59") == "23:59")
 
+# ---------- whichever lines can't be read, the miles never go to the station after ----------
+from itertools import combinations
+word = lambda text, x, y, w=60: (0, 0, text, (x, y - 7, x + w, y + 7))
+whole = [word("Pass", 8, 16), word("Victoria Docks", 8, 32), word("03:03", 215, 32, 45), word("Platform 3", 8, 49), word("Then pass", 8, 68),
+         word("Leaton - P2", 8, 84), word("03:04", 220, 84, 40), word("in 0.91 miles", 8, 107), word("02:59:14", 190, 107, 70)]
+wrong = [gone for n in range(4) for gone in combinations(range(9), n)
+         if (driver.understand([l for i, l in enumerate(whole) if i not in gone]) or {}).get("name") not in (None, "Victoria Docks")]
+ok("any of up to 3 lines missing: never the wrong station", not wrong, len(wrong), [[whole[i][2] for i in g] for g in wrong[:6]])
+got = driver.understand([l for l in whole if l[2] != "03:03"])
+ok("its time missing: still the top one", got["name"] == "Victoria Docks" and got["miles"] == .91 and got["then"][0] == "Leaton", got)
+
 # ---------- moved somewhere else, and drawn round ----------
 moved = cab(W, H, 1.2, at=(300, 500))
 

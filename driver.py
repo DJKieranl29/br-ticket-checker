@@ -54,23 +54,38 @@ def seconds(text):
 
 
 def understand(lines, k=1.0):
-    """{"way", "name", "platform", "due", "miles"} from the writing in the box, {} if there's only a clock beside
-    something covering it, or None if it isn't the driver's box. Everything goes by where the due time is."""
-    at = [(l[2].strip(), l[3][0] / k, (l[3][1] + l[3][3]) / 2 / k) for l in lines]
+    """{"way", "name", "platform", "due", "miles"} from the writing in the box, {} if it can only be partly seen,
+    or None if it isn't the driver's box. The miles are always to the top station, never to the one after "Then"."""
+    at = sorted(((l[2].strip(), l[3][0] / k, (l[3][1] + l[3][3]) / 2 / k) for l in lines), key=lambda v: v[2])
     far = next((d for text, _, _ in at if (d := miles(text)) is not None), None)
-    clocks = sorted((y, x, re.sub(r"\D+", ":", text)) for text, x, y in at
-                    if re.fullmatch(r"\d\d\s?[:.]\s?\d\d(\s?[:.]\s?\d\d)?", text))
+    clocks = [(y, x, re.sub(r"\D+", ":", text)) for text, x, y in at
+              if re.fullmatch(r"\d\d\s?[:.]\s?\d\d(\s?[:.]\s?\d\d)?", text)]
     now = next((text for _, _, text in clocks if len(text) == 8), "")
     clocks = [v for v in clocks if len(v[2]) == 5]
-    for i, (down, right, due) in enumerate(clocks):
-        name = next((text for text, x, y in at if x < right - 40 and abs(y - down) < 7 and len(c.norm(text)) > 2), "")
-        if name and miles(name) is None:
-            near = lambda lo, hi: sorted((abs(y - down), text) for text, x, y in at if x < right - 40 and lo < y - down < hi)
-            above, below = near(-24, -8), near(8, 26)
-            return {"way": above[0][1] if above else "", "name": proper(name)[0],
-                    "platform": next((m[1] for _, text in below if (m := re.match(r"(?i)platform\s*(\w+)", text))), ""),
-                    "due": real(due), "miles": far, "now": real(now), "at": down, "then": then(at, clocks[i + 1:])}
-    return {} if clocks or now or far is not None else None
+    if not clocks and not now and far is None:
+        return None
+    left = [(text, y) for text, x, y in at if len(c.norm(text)) > 2 and not re.match(r"[\d:. ]+$", text) and miles(text) is None
+            and (not clocks or x < max(v[1] for v in clocks) - 40)]
+    split = next((y for text, y in left if re.match(r"(?i)then\b", text)), None)
+    if split is None:                                   # that line wasn't read: way, station and platform come before it
+        split = left[3][1] - 7 if len(left) > 3 else 999
+    foot = next((y for text, _, y in at if miles(text) is not None), None)
+    if foot is not None:                                # the one after is right above the miles, the next one isn't
+        split = min(split, foot - 45)
+    top = [v for v in left if v[1] < split]
+    platform = next((y for text, y in top if re.match(r"(?i)platform\b", text)), None)
+    row = next((v for v in clocks if v[0] < split - 7 and (platform is None or v[0] < platform)), None)
+    if row:
+        name = next((v for v in top if abs(v[1] - row[0]) < 7), None)
+    else:                                               # its time wasn't read: it's the one just above the platform
+        name = next((v for v in top if platform is not None and 8 < platform - v[1] < 26), None)
+    if not name or re.match(r"(?i)(platform|then)\b", name[0]):
+        return {}
+    down = name[1]
+    return {"way": next((text for text, y in reversed(top) if -24 < y - down < -8), ""), "name": proper(name[0])[0],
+            "platform": next((m[1] for text, y in top if 8 < y - down < 26 and (m := re.match(r"(?i)platform\s*(\w+)", text))), ""),
+            "due": real(row[2]) if row else "", "miles": far, "now": real(now), "at": down,
+            "then": then(at, [v for v in clocks if v[0] > split]) if split < 999 else None}
 
 
 def upright(pic):
