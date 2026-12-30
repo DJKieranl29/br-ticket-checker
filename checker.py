@@ -117,13 +117,14 @@ def find_cards(img):
     N = 4                           # every fourth pixel is plenty for finding cards
     ox, oy, r, g, b = _thin(img, N)
     dim = np.maximum(np.maximum(r, g), b) < 190
+    plenty = (9000 if ui == 1 else 6000) * k * k / N ** 2       # resizing blurs a card's stripes into more colours
     boxes = []
     for shift in (0, 8):            # twice, so a colour on a step edge isn't split
         q = ((r + shift) >> 4 << 10) | ((g + shift) >> 4 << 5) | ((b + shift) >> 4)
         q[dim] = 0
         counts = np.bincount(q.ravel(), minlength=1)
         counts[0] = 0
-        for v in np.where(counts > 9000 * k * k / N ** 2)[0]:
+        for v in np.where(counts > plenty)[0]:
             m = q == v
             rows = np.where(m.sum(1) > 90 * k / N)[0]
             if not len(rows):

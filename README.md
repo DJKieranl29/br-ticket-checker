@@ -14,7 +14,7 @@ A helper for guards in **British Railway** on Roblox. It reads the ticket on you
 
 ## Setup
 
-You need Windows 10 or 11 set to English, or a [Mac](#setup-on-a-mac) with macOS 14 or later. It was made and tested at 1920 x 1080. You don't need Python or anything else.
+You need Windows 10 or 11 set to English, or a [Mac](#setup-on-a-mac) with macOS 14 or later. It works out your screen size by itself, from 720p to 4K, full screen or in a window. It was made at 1920 x 1080, so that is the best tested. You don't need Python or anything else.
 
 ### Setup on Windows
 
@@ -186,7 +186,7 @@ You need a free GitHub account. Reports are public. The picture from **Report it
 - **"Needs your permission" (Mac):** allow Screen Recording as in the [Mac setup](#setup-on-a-mac), then close it and open it again.
 - **Q and E do nothing (Mac):** allow Accessibility and Input Monitoring, then close it and open it again.
 - **"Waiting for Roblox":** it can't see the game window.
-- **It can't read tickets:** [show it where they are](#if-it-reads-something-wrong). If that doesn't help, use 1920 x 1080 and make sure Windows has English installed under Settings > Time & language.
+- **It can't read tickets:** [show it where they are](#if-it-reads-something-wrong). If that doesn't help, try the game at 1920 x 1080, and make sure Windows has English installed under Settings > Time & language.
 - **It thinks you're on another train:** press **New train** in Settings.
 - **"Already open":** it's running, so look at the bottom right of the game. If you can't see it, end `br-ticket-checker.exe` in Task Manager.
 - **Reader error:** `log.txt` in [your files](#your-files) says what happened.

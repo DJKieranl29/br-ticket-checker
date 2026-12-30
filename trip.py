@@ -37,6 +37,20 @@ def cue(text):
         fuzz.partial_ratio(c.look(s), t) >= 84 for s in says)), OTHER)
 
 
+MESSAGES = ("Watch for hazards. Wait until train has cleared the station.", "Doors open", "Close Doors", "Unlock Doors",
+            "Open Local Door", "Doors open. Waiting for driver to choose a route.", "Doors Closing. Wait for doors to close.",
+            "Local Door Closing. Wait for local door to close.", "Wait for Driver. Driver is unlocking doors.",
+            "Open guard panel. Find a panel near a door and unlock it.", "Unlock guard panel", "Buzz the driver", "Signal Bell",
+            "The train you were guarding despawned.")
+
+
+def proper(text):
+    """The message as the game words it, when what was read is only a letter or two out."""
+    said = re.sub(r"^\w (?=\w)", "", text)               # the key to press, in front
+    best = max(MESSAGES, key=lambda m: fuzz.ratio(c.look(m), c.look(said)))
+    return best if fuzz.ratio(c.look(best), c.look(said)) >= 86 and cue(best) == cue(text) else text
+
+
 def slip(text):
     """True for the game's note that a ticket was wrongly accepted or rejected: it isn't guarding."""
     t = c.look(text)
@@ -440,7 +454,7 @@ class Watch(threading.Thread):
                     # two looks in a row to change its mind, so a flicker can't set off the alarm
                     self.streak = self.streak + 1 if bool(kind) != bool(self.guarding) else 0
                     if self.streak >= 2 or kind and self.guarding:
-                        self.guarding, self.streak = text if kind else "", 0
+                        self.guarding, self.streak = proper(text) if kind else "", 0
                     self.trip.see(kind, sched, now, clk.hour * 60 + clk.minute + clk.second / 60)
                     # Waiting for the driver at the first station is fine for tickets. It has to be gone for
                     # over a second to end, so one misread can't set off the alarm.

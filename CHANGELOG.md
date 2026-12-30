@@ -6,6 +6,7 @@ The Changelog tab in the ticket checker shows this page.
 
 - **New: works on different screen sizes.** The game draws its tickets and boxes bigger or smaller depending on your screen, so it now measures that by itself. Tested from 720p to 4K, 1440p, ultrawide, and in a window.
 - **Fixed:** "can't read the date" or "can't read the station" on tickets that are perfectly clear, mostly on 1440p screens and Macs.
+- **Fixed:** guarding messages shown with wrong letters, like "Vait until train has cleare( the station".
 - **Fixed:** after drawing a box round a ticket in **Debug**, it could get stuck reading.
 
 ## 1.6.3 - 30 Dec 2026

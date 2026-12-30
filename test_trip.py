@@ -24,6 +24,13 @@ for text, want in (("T Unlock Doors", T.OPENING), ("R Open Local", T.OPENING), (
                    ("Doors open Waiting for driver to choose a route.", T.OPEN)):
     ok(f"message {text!r}", T.cue(text) == want, T.cue(text))
 
+HAZARDS = "Watch for hazards. Wait until train has cleared the station."
+for text, want in (("Watch for hazards Vait until train has cleare( the station", HAZARDS), ("T Close D@rs", "Close Doors"),
+                   ("Wait for Driver Driver is unlockina doors", "Wait for Driver. Driver is unlocking doors."),
+                   ("Watch for hazards Wait until train has", "Watch for hazards Wait until train has"),
+                   ("Doors Closing", "Doors Closing"), ("Caution", "Caution"), ("", "")):
+    ok(f"shown properly: {text!r}", T.proper(text) == want, T.proper(text))
+
 FALSE = "Ticket Falsely Accepted Ticket invalid for the following reason: - "
 for text, want in ((FALSE, True), ("Ticket Falsely Accepted Ticket invalid for the", True), ("Ticket Falsely Rejected", True),
                    ("Watch for hazards Wait until train has cleared the station", False), ("Unlock guard panel", False),

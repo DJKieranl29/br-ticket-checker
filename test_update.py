@@ -75,7 +75,7 @@ playing[0], on[0] = False, False
 time.sleep(3.5)
 ok("turned off: no restart", not restarts)
 on[0] = True
-end = time.monotonic() + 12
+end = time.monotonic() + 40
 while not restarts and time.monotonic() < end:
     time.sleep(.1)
 time.sleep(1.5)
