@@ -65,6 +65,14 @@ jobs:
           # nobody else's Mac has the certificate list of the Python it was built with
           export SSL_CERT_FILE=/nowhere SSL_CERT_DIR=/nowhere
           python test_macupdate.py made/{signed,newer,unsigned,stranger}"/Ticket checker.app"
+      - name: The real certificate signs too
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        env:
+          MAC_CERT: ${{ secrets.MAC_CERT }}
+          MAC_CERT_PASS: ${{ secrets.MAC_CERT_PASS }}
+        run: |
+          bash sign.sh "dist/Ticket checker.app"
+          "dist/Ticket checker.app/Contents/MacOS/ticket-checker" --selftest
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

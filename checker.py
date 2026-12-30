@@ -111,6 +111,19 @@ def _thin(img, n):
     return ox, oy, *(np.asarray(ch).astype(np.uint16) for ch in small.split())
 
 
+def _edges(bright, x0, y0, x1, y1, k):
+    """Follow a card out to its real sides, if stopping where its commonest colour does would cut one off."""
+    if x1 - x0 >= 286 * k:
+        return x0, x1
+    full = bright[y0:y1].mean(0) > .6
+    a, b = x0, x1
+    while a > 0 and full[a - 1] and b - a <= 312 * k:
+        a -= 1
+    while b < len(full) and full[b] and b - a <= 312 * k:
+        b += 1
+    return (a, b) if 286 * k <= b - a <= 312 * k else (x0, x1)       # anything else isn't one card
+
+
 def find_cards(img):
     """Boxes of the flat, bright cards (ticket, Fourthcard) over the dimmed game."""
     W, H = img.size
@@ -133,7 +146,8 @@ def find_cards(img):
             cols = np.where(m[rows].sum(0) > 25 * k / N)[0]
             if not len(cols):
                 continue
-            x0, y0, x1, y1 = cols[0] * N, rows[0] * N, (cols[-1] + 1) * N, (rows[-1] + 1) * N
+            left, right = _edges(~dim, cols[0], rows[0], cols[-1] + 1, rows[-1] + 1, k / N)
+            x0, y0, x1, y1 = left * N, rows[0] * N, right * N, (rows[-1] + 1) * N
             if 200 * k < x1 - x0 < 480 * k and 120 * k < y1 - y0 < 560 * k:
                 boxes.append([int(x0 + ox), int(y0 + oy), int(x1 + ox), int(y1 + oy)])
     out = []

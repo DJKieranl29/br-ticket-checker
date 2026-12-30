@@ -6,6 +6,7 @@ The Changelog tab in the ticket checker shows this page.
 
 - **New:** use your own sound when you're nearly at a station or passing point. Pick a .wav or .mp3 under **Driver mode** in Settings.
 - **Mac: updates now install by themselves,** and **Update now** works. You need to download this version by hand first, and allow it again once. After that your permissions should stay.
+- **Fixed:** "can't read the station" on some paper tickets, mostly on Macs and other screen sizes, as the left edge was cut off.
 - **Mac, fixed:** not finding updates because it "Couldn't reach GitHub".
 
 ## 1.9.2 - 30 Dec 2026

@@ -90,6 +90,23 @@ for name, want in (("Anytime Day Retur", "Anytime Day Return"), ("Super Off-Peak
     good = c.proper_kind(name) == want
     bad += not good
     print("ok  " if good else "FAIL", f"type {name!r}", "" if good else c.proper_kind(name))
+# a card whose fine stripes come out in two shades is still found whole
+from PIL import ImageDraw
+A, B = (214, 222, 190), (190, 206, 170)
+for one, two in ((A, B), (B, A)):
+    im = Image.new("RGB", (1920, 1080), (40, 42, 50))
+    d = ImageDraw.Draw(im)
+    d.rectangle((840, 340, 1139, 507), fill=one)
+    d.rectangle((840, 340, 879, 507), fill=two)
+    got = c.find_cards(im)
+    good = len(got) == 1 and abs(got[0][0] - 840) <= 4 and abs(got[0][2] - 1140) <= 4
+    bad += not good
+    print("ok  " if good else "FAIL", "two shades, one card", "" if good else got)
+d.rectangle((1140, 340, 1500, 507), fill=A)
+got = c.find_cards(im)
+good = all(r - l <= 364 for l, _, r, _ in got)
+bad += not good
+print("ok  " if good else "FAIL", "but not run into something else bright", "" if good else got)
 for p in sys.argv[1:]:
     im = Image.open(p).convert("RGB")
     s = c.Schedule(); s.update(im); r = c.read_rules(im)
