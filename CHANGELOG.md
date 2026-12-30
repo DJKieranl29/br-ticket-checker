@@ -5,6 +5,7 @@ The Changelog tab in the ticket checker shows this page.
 ## 1.6.5 - 30 Dec 2026
 
 - **Fixed:** a good Off-Peak ticket could be called invalid when "Off-Peak" was read with a letter wrong, mostly in a small window on an Intel Mac.
+- **Fixed:** the **Q** and **E** keys on other screen sizes. They now find the buttons by themselves, and still work when the red Reject button is faded.
 - The Intel Mac download is back. There wasn't one for 1.6.4.
 
 ## 1.6.4 - 30 Dec 2026

@@ -6,6 +6,7 @@ import threading
 import time
 import traceback
 
+import numpy as np
 from PIL import Image
 
 import checker as c
@@ -31,6 +32,33 @@ def where(W, H):
     """The strip holding the buttons."""
     k = H / 1080
     return int(W / 2 - 210 * k), int(H - 47 * k), int(W / 2 + 210 * k), int(H - 2 * k)
+
+
+def search(grab, box):
+    """The buttons, wherever they are along the bottom and whatever size: [(text, box in the window)].
+    Only when Cancel is showing with a green or red button beside it, so words in the game are never clicked."""
+    W, H = box[2] - box[0], box[3] - box[1]
+    k = H / 1080
+    x, y, r = max(0, int(W / 2 - 330 * k)), int(H - 110 * k), min(W, int(W / 2 + 330 * k))
+    pic = grab((box[0] + x, box[1] + y, box[0] + r, box[3]))
+    for scale in (2, 3):
+        labels = [(l[2], l[3]) for l in c.ocr(pic, scale=scale)]
+        stay = next((l for l in labels if c.look("cancel") in c.look(l[0]) and len(c.look(l[0])) < 9), None)
+        if not stay:
+            continue
+        _, (_, t, right, b) = stay
+        tall = b - t
+        beside = [l for l in labels if l[1][0] > right and abs(l[1][1] + l[1][3] - t - b) < tall]
+        act = target(beside, E)
+        if not act:
+            continue
+        al, at, ar, ab = act[1]
+        a = np.asarray(pic.crop((al, max(0, at - tall // 3), ar, min(pic.height, ab + tall // 3))).convert("RGB")).astype(int)
+        red, green, blue = a[..., 0], a[..., 1], a[..., 2]
+        if max(((green > 120) & (green - red > 45) & (green - blue > 45)).mean(),
+               ((red > 120) & (red - green > 45) & (red - blue > 35)).mean()) > .3:
+            return [(s, (l + x, t + y, r_ + x, b + y)) for s, (l, t, r_, b) in (stay, act)]
+    return []
 
 
 def button_box(pic):
@@ -74,19 +102,23 @@ class Keys(threading.Thread):
             return None
         W, H = box[2] - box[0], box[3] - box[1]
         look = lambda b: lens.see(grab, box, "buttons", b)
-        if not c.is_prompt(look(c.prompt_box(W, H))):
-            return None
-        at = where(W, H)
-        pic = look(at)
         hit, bad = None, self.invalid()
-        for scale in (2, 3):
-            hit = hit or target([(l[2], l[3]) for l in c.ocr(pic, scale=scale)], key, self.guarding(), bad)
-        if not hit and bad and key == E and not self.guarding():
+        prompt = c.is_prompt(look(c.prompt_box(W, H)))
+        if prompt:
+            at = where(W, H)
+            pic = look(at)
+            for scale in (2, 3):
+                hit = hit or target([(l[2], l[3]) for l in c.ocr(pic, scale=scale)], key, self.guarding(), bad)
+            if hit:
+                l, t, r, b = hit[1]
+                hit = hit[0], lens.back("buttons", W, H, (at[0] + l, at[1] + t, at[0] + r, at[1] + b))
+        shown = [] if hit else search(grab, box)
+        hit = hit or target(shown, key, self.guarding(), bad)
+        if not hit and (prompt or shown) and bad and key == E and not self.guarding():
             self.refused()
         if not hit or not self.in_front():
             return None
         text, (l, t, r, b) = hit
-        l, t, r, b = lens.back("buttons", W, H, (at[0] + l, at[1] + t, at[0] + r, at[1] + b))
         back = self.mouse.pos()
         self.mouse.move(int(box[0] + (l + r) / 2), int(box[1] + (t + b) / 2))
         time.sleep(.04)
