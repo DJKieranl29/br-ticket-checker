@@ -2,6 +2,10 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.10.3 - 31 Dec 2026
+
+- **Better:** the trip summary comes up once you've been guarding at the last stop for 20 seconds, instead of waiting for the door messages to finish.
+
 ## 1.10.2 - 31 Dec 2026
 
 - **New:** a guide for when you've moved your HUD. It shows you how to move the places it looks at, then takes you to your own game to do it.
