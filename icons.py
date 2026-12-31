@@ -55,6 +55,10 @@ def draw(d, at, sign, size, ink, back):
         line(-.4, -.85, .4, -.85)
         line(-.28, -.8, -.28, -.1, -.6, .25, .6, .25, .28, -.1, .28, -.8)
         line(0, .3, 0, .9)
+    elif sign == "\ue7be":                                  # mortarboard
+        line(0, -.65, .95, -.2, 0, .25, -.95, -.2, 0, -.65)
+        line(-.55, .05, -.55, .5, 0, .75, .55, .5, .55, .05)
+        line(.9, -.15, .9, .5)
     elif sign == "\ue946":                                  # information
         d.ellipse(p(-.85, -.85)[0] + p(.85, .85)[0], outline=ink, width=w)
         line(0, -.05, 0, .42)

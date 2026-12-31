@@ -212,6 +212,9 @@ def drive():
         overlay_root[0].after(0, lambda: windows[0].book.select(windows[0].tabs["Debug"]))
         time.sleep(1)
         shoot("7-timetable")
+        overlay_root[0].after(0, lambda: windows[0].book.select(windows[0].tabs["Tutorials"]))
+        time.sleep(1)
+        shoot("7-tutorials")
         big = lambda: [w for w in mac._windows() if w[0] == os.getpid() and w[3] == 1000 and w[4][0] > 0 and w[4][2] > 300 and w[4][3] > 300]
         for i, mode in enumerate(("Guard", "Driver", "How to guard")):
             overlay_root[0].after(0, lambda mode=mode: windows[0].teach(mode))

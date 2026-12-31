@@ -188,7 +188,7 @@ def corrected(names, reads, right):
 class Window:
     """Journeys, timings and settings. An ordinary window, so it can sit on another monitor."""
     PAGE, CARD, FIELD, INK, SOFT, HOT, GREY = ui.PAGE, ui.CARD, "#0f1117", ui.INK, ui.SOFT, ui.HOT, ui.RAISED
-    PAGES = (("Tickets", "\ue8ec"), ("Journeys", "\ue7c0"), ("Timings", "\ue916"), ("Debug", "\ue721"), ("Settings", "\ue713"),
+    PAGES = (("Tickets", "\ue8ec"), ("Journeys", "\ue7c0"), ("Timings", "\ue916"), ("Tutorials", "\ue7be"), ("Debug", "\ue721"), ("Settings", "\ue713"),
              ("Changelog", "\ue81c"), ("Credits", "\ue946"))
 
     def __init__(self, root, settings, journeys, times, new_train, tickets=None, updates=None, table=None, finder=None, restart=None):
@@ -592,6 +592,27 @@ class Window:
             t.config(state="disabled")
         self.log.after(500, self._changed)
 
+    def _tutorials(self, f):
+        """All of them, to do again whenever you like."""
+        import tutorial                                 # it uses this file too
+        self._title(f, "Tutorials", "Do any of these again whenever you like. They open over the game, and nothing in them touches it.")
+        self.views = []
+        for mode, step, text in (("How to guard", 5, "A whole stop from start to finish: getting to your local door, the platform, the doors, the orange lights and the driver."),
+                                 ("Guard", 3, "How the ticket checker works: your panel, the timetable, and what each result means."),
+                                 ("Driver", 1, "How driver mode works: the card that comes up near a station, its colours, and how early you see it.")):
+            card, _ = self._card(f)
+            lesson = tutorial.lesson(mode, self.settings)
+            lesson.at = step
+            l, t, r, b = tutorial.SCENE
+            view = tutorial.draw(lesson, 1)[0].crop((l, t, r, b))
+            self.views.append(ImageTk.PhotoImage(view.resize((round(view.width * .52), round(view.height * .52)), Image.LANCZOS), master=self.win))
+            tk.Label(card, image=self.views[-1], bg=self.CARD, bd=0).pack(side="left")
+            self._button(card, "Start", lambda mode=mode: self.teach and self.teach(mode), True).pack(side="right", padx=(16, 6))
+            words = tk.Frame(card, bg=self.CARD)
+            words.pack(side="left", fill="x", expand=True, padx=(20, 0))
+            tk.Label(words, text=mode if mode == "How to guard" else f"{mode} mode", bg=self.CARD, fg=self.INK, font=system.ui("semi", 14), anchor="w", bd=0).pack(fill="x")
+            tk.Label(words, text=text, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 10), anchor="w", justify="left", wraplength=400, bd=0).pack(fill="x", pady=(4, 0))
+
     def _credits(self, f):
         card = ui.Card(f)
         card.pack(fill="both", expand=True)
@@ -695,10 +716,6 @@ class Window:
 
         group("What you're doing")
         choice("mode", "Mode. It asks each time it starts, and you can switch whenever you like", s.MODES)
-        if self.teach:
-            r = row("Tutorials. How to guard takes you through a whole stop")
-            for mode in ("How to guard", "Driver", "Guard"):
-                ui.Button(r, mode, lambda mode=mode: self.teach(mode), size=9, padx=12, pady=5).pack(side="right", padx=(4, 0))
         group("Driver mode")
         choice("driver_near", "Show the card this many miles from a station", s.NEAR, lambda v: f"{v:g}")
         choice("driver_place", "Where it goes", s.SIDES)

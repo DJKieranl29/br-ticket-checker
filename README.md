@@ -94,6 +94,7 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 - **Tickets:** every ticket you've checked, with a picture, what was read and why it got its result. Mark mistakes and add notes here.
 - **Journeys:** your past journeys: where each train ran from and to, its stops, how many passengers you checked, valid and invalid, and the points you earned. At the end of each route a summary of the trip pops up. Points are read from the counter at the top right of the game, so keep it uncovered.
 - **Timings:** how long each run and stop takes.
+- **Tutorials:** do the Guard or Driver tutorial again, or **How to guard**, which takes you through a whole stop from getting to your local door to leaving the platform.
 - **Debug:** see what it reads, and [put it right](#if-it-reads-something-wrong).
 - **Credits:** who made it.
 - **Settings:**
@@ -108,7 +109,6 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 | Panel position | Bottom right or top right |
 | Say when to check tickets | The journey advice |
 | Mode | Guard or Driver. It asks each time it starts, and you can switch at any time |
-| Tutorials | See the Guard or Driver tutorial again, or **How to guard**, which takes you through a whole stop from unlocking the panel to leaving the platform |
 | Shortcut | Puts one on your desktop, or helps you pin it to the taskbar (the Dock on a Mac) |
 | Driver mode | How far from a station the card comes up (0.40 miles to start with), where it goes, its size, what it shows, and the sound. Choose your own .wav or .mp3 if you like |
 | Remind me to scroll the timetable | A message until every stop has been read |

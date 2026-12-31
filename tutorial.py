@@ -33,7 +33,7 @@ GUARD = (("panel", "This is your panel", "It sits in the corner of the game and 
          ("doors", "Doors come first", "Open a ticket when you should be at the doors and an alarm goes off. Press Q to cancel the ticket.",
           "Now you're free to watch the doors."),
          ("end", "You're ready", "Get on a train, scroll its timetable and start checking. If a result's wrong, press Wrong? on the panel to report it. "
-          "You can see this again from Settings.", ""))
+          "Do this again any time from Tutorials, behind the cog.", ""))
 DRIVER = (("drive", "Your screen stays clear", "Nothing's in the way until you're nearly at a station. Hold Drive to set off.",
            "There's your card. It goes away again once you've left the station."),
           ("cards", "Know the colours", "The colour tells you what's coming up. Press each one to see it.",
@@ -42,7 +42,7 @@ DRIVER = (("drive", "Your screen stays clear", "Nothing's in the way until you'r
            "Saved. Its sound, size and position are in Settings too."),
           ("switch", "Going back to guard", "This small button stays on screen while you drive. Press it to change what you're doing.",
            "It asks if you're a guard or a driver, like when it started."),
-          ("end", "You're ready", "Take a train out and the card comes up by itself. You can see this again from Settings.", ""))
+          ("end", "You're ready", "Take a train out and the card comes up by itself. Do this again any time from Tutorials, behind the cog.", ""))
 #           the same, but done on one pretend train from start to finish
 DOORS = (("walk", "Go to your local door", "The train's stopping. You can only unlock a guard panel when you're standing at it, so press your door to walk there.", "You're at the panel."),
          ("unlock", "Unlock the guard panel", "You're at your local door and the train's stopped, so unlock it.", "Unlocked."),
@@ -480,6 +480,11 @@ def station(l, d, p, s, text, spot, button, ring):
                 ring(*box)
 
 
+def lesson(mode, settings):
+    """mode: Guard, Driver, or How to guard."""
+    return Lesson(mode, settings) if mode in settings.MODES else Doors(settings)
+
+
 class Tutorial:
     """The window. It can be dragged about, and never takes focus from the game."""
 
@@ -492,7 +497,7 @@ class Tutorial:
         x0, y0, x1, y1 = game
         self.k = max(.6, (y1 - y0) / 1080)
         self.z = self.k * system.sharp()
-        self.lesson = Lesson(mode, self.settings) if mode in self.settings.MODES else Doors(self.settings)
+        self.lesson = lesson(mode, self.settings)
         w = self.win = tk.Toplevel(self.root, bg=BG)
         w.overrideredirect(True)
         w.geometry("10x10+-9000+-9000")
