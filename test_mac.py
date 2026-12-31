@@ -216,7 +216,7 @@ def drive():
         time.sleep(1)
         shoot("7-tutorials")
         big = lambda: [w for w in mac._windows() if w[0] == os.getpid() and w[3] == 1000 and w[4][0] > 0 and w[4][2] > 300 and w[4][3] > 300]
-        for i, mode in enumerate(("Guard", "Driver", "How to guard")):
+        for i, mode in enumerate(("Guard", "Driver", "How to guard", tutorial.MOVED_)):
             overlay_root[0].after(0, lambda mode=mode: windows[0].teach(mode))
             ok(f"the {mode} tutorial", wait(big, 6), mac._windows()[:9])
             overlay_root[0].after(0, lambda: lessons[0].h[1].setSharingType_(1))       # or it's left out of the picture

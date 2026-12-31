@@ -57,9 +57,23 @@ DOORS = (("walk", "Go to your local door", "The train's stopping. You can only u
          ("buzz", "Buzz the driver", "That tells the driver it's safe to go.", "The driver's buzzed back. You're off."),
          ("stay", "Stay at your local door", "Watch until the whole train has left the platform. Don't go and check tickets yet.", "The train's clear of the platform."),
          ("end", "That's how to guard", "Do it in that order at every stop. While you're guarding, the panel stops you checking tickets.", ""))
+#        for when something in the game has been moved
+MOVED = (("map", "Where it looks", "It only reads these places. Say you moved your points: their old box is now looking at nothing. Press the red box.", "That's the one to fix."),
+         ("debug", "Open Debug", "Click the cog on your panel, then Debug.", "This is where you put it right."),
+         ("over", "Show it over the game", "This puts the boxes on top of the real game.", "Now you can see where it's looking."),
+         ("pick", "Pick what's moved", "There's a button for each place it reads. Yours is Points.", "It can't read your points there."),
+         ("draw", "Press Draw it", "The thing you're fixing has to be on screen. For a ticket, open one first.", "The screen goes dark, ready to draw on."),
+         ("box", "Drag a box round it", "Hold the left button and drag from one corner of your points to the other, right to the edges.", "It reads them, so it'll remember that place."),
+         ("finish", "Press Done", "If you ever move it back, Put back goes to where it normally looks.", "All fixed."),
+         ("end", "That's all there is to it", "It's the same for everything else. It only keeps a box it can read, so you can't break anything. "
+          "Press Fix mine to do it on your own game now.", ""))
+PLACES = (("Timetable", 8, 150, 100, 270), ("Ticket", 214, 70, 334, 190), ("Valid types", 470, 150, 540, 270), ("Buttons", 194, 244, 354, 270),
+          ("Message", 184, 8, 364, 34), ("Points", 446, 8, 540, 34), ("Driver", 366, 210, 460, 270))      # inside the pretend game
+NOW = 60, 64, 154, 90                               # where the points are now
 PANEL = (("unlock", "Unlock"), ("local", "Local door"), ("open", "Open doors"), ("close", "Close doors"), ("buzz", "Buzz driver"))
 SLOW = (1.6, 2.4, 4.2)                              # when each light goes out after closing: the last door sticks
 WALK, BOARD, AWAY = 1.2, 4.0, 6.0                   # seconds to walk to the panel, for everyone to get on, and to leave the platform
+MOVED_ = "If you've moved your HUD"
 CARDS = (("stop", "Stopping", "#f2831f"), ("pass", "Passing", "#4da3ff"), ("here", "Platform", "#3ecb7c"))
 
 
@@ -137,17 +151,74 @@ class Lesson:
         return False
 
 
-class Doors(Lesson):
-    """The whole job at one station. Doing the right thing moves it on, anything else says why not."""
+class Steps(Lesson):
+    """One job from start to finish. Doing the right thing moves it on, anything else says why not."""
 
-    def __init__(self, settings):
+    def __init__(self, mode, steps, settings):
         super().__init__("Guard", settings)
-        self.steps, self.mode, self.age = DOORS, "How to guard", 0.0        # age: seconds since the last step
-        self.looked, self.said, self.nudge, self.going = set(), "", "", False     # going: walking to the panel
+        self.steps, self.mode, self.age = steps, mode, 0.0      # age: seconds since the last step
+        self.said, self.nudge, self.going = "", "", False
 
     def past(self, name):
         """True once that step's been done."""
         return self.at > [s[0] for s in self.steps].index(name)
+
+    def _on(self):
+        self.done.add(self.name)
+        self.said, self.nudge, self.age, self.going = self.steps[self.at][3], "", 0.0, False
+        self.at += 1
+
+
+class Moved(Steps):
+    """Putting its boxes right after moving something in the game."""
+
+    def __init__(self, settings):
+        super().__init__(MOVED_, MOVED, settings)
+        self.start = self.rect = None                   # the box being drawn, inside the pretend game
+
+    def press(self, name):
+        if name == "close it" or name == "next" and self.name == "end":
+            return True
+        if name == "again":
+            self.__init__(self.settings)
+        elif name == "next":
+            if self.name == "box":
+                self.rect = NOW
+            self._on()
+        elif name == self.name:
+            self._on()
+        elif self.name not in ("end", "box"):
+            self.nudge = "That one's fine. Points is the one that's moved." if name.startswith("part") else "That's not next. Have a look at the step below."
+        return False
+
+    def drag(self, x, y, how):
+        """how: "down", "move" or "up"."""
+        if self.name != "box":
+            return
+        if how == "down":
+            self.start, self.rect, self.nudge = (x, y), None, ""
+        elif self.start:
+            (a, b), self.rect = self.start, None
+            l, t, r, e = self.rect = min(a, x), min(b, y), max(a, x), max(b, y)
+            if how == "up":
+                self.start = None
+                gaps = NOW[0] - l, NOW[1] - t, r - NOW[2], e - NOW[3]
+                if r - l < 20 or e - t < 10:
+                    self.nudge = "Too small. Keep the button held while you drag."
+                elif min(gaps) < -4:
+                    self.nudge = "Some of it's outside your box. Try again."
+                elif max(gaps) > 16:
+                    self.nudge = "Too loose. Go right to its edges."
+                else:
+                    self._on()
+
+
+class Doors(Steps):
+    """The whole job at one station."""
+
+    def __init__(self, settings):
+        super().__init__("How to guard", DOORS, settings)
+        self.looked = set()                             # going: walking to the panel
 
     def lit(self):
         """Which orange lights are on."""
@@ -162,11 +233,6 @@ class Doors(Lesson):
 
     def moving(self):
         return round(min(self.age, AWAY) / .05) if self.going or self.name in ("close", "lights", "stay") else 0
-
-    def _on(self):
-        self.done.add(self.name)
-        self.said, self.nudge, self.age, self.going = self.steps[self.at][3], "", 0.0, False
-        self.at += 1
 
     def press(self, name):
         if name == "close it" or name == "next" and self.name == "end":
@@ -257,21 +323,23 @@ def draw(l, z, hover=None, blink=False):
         return right - wide, bottom - tall, {n: tuple(v / s for v in at) for n, at in spots.items()}
 
     # the top: which tutorial, how far through, and the way out
-    text(16, 26, l.mode if isinstance(l, Doors) else f"{l.mode} tutorial", "semi", 15, INK)
+    text(16, 26, l.mode if isinstance(l, Steps) else f"{l.mode} tutorial", "semi", 15, INK)
     for i in range(len(l.steps)):
         at = W / 2 + (i - (len(l.steps) - 1) / 2) * 20
         r = 5 if i == l.at else 3.5
         d.ellipse(p(at - r, 26 - r, at + r, 26 + r), fill=HOT if i == l.at else GOOD if l.steps[i][0] in l.done else EDGE)
     if name != "end":
-        text(W - 16, 26, "Close" if isinstance(l, Doors) else "Skip tutorial", "text", 13, INK if hover in ("close", "close it") else SOFT, "rm")
-        spot("close it" if isinstance(l, Doors) else "close", W - 110, 10, W - 8, 42)
+        text(W - 16, 26, "Close" if isinstance(l, Steps) else "Skip tutorial", "text", 13, INK if hover in ("close", "close it") else SOFT, "rm")
+        spot("close it" if isinstance(l, Steps) else "close", W - 110, 10, W - 8, 42)
 
     # the pretend game
     d.rounded_rectangle(p(*SCENE), 9 * s, fill=SKY)
-    guard, doors_ = l.mode == "Guard", isinstance(l, Doors)
+    guard, doors_ = l.mode == "Guard", isinstance(l, Steps)
     if name == "end":
         d.ellipse(p(W / 2 - 46, 145, W / 2 + 46, 237), fill="#1e9e54")
         glyph(d, p(W / 2, 191), "\ue73e", 46 * s, "white", "#1e9e54")
+    elif isinstance(l, Moved):
+        hud(l, d, p, s, text, spot, button, ring)
     elif doors_:
         station(l, d, p, s, text, spot, button, ring)
     elif guard:
@@ -384,10 +452,83 @@ def draw(l, z, hover=None, blink=False):
         button("back", "Back", 16, H - 48, 100, H - 14, QUIET)
     last, ready = name == "end", ticked or name == "end"
     button("next", "Done" if doors_ and last else "Start" if last else "Next" if ready else "Skip this step", W - (146 if ready else 156), H - 48, W - 16, H - 14, HOT if ready else QUIET, "white" if ready else SOFT)
+    if last and isinstance(l, Moved):
+        button("fix", "Fix mine", W / 2 - 70, H - 48, W / 2 + 70, H - 14, HOT)
     if last and guard:
         button("how", "How to guard a train", W / 2 - 100, H - 48, W / 2 + 100, H - 14, QUIET)
     d.rectangle((0, 0, img.width - 1, img.height - 1), outline=EDGE, width=round(s))
     return img.resize((round(W * z), round(H * z)), Image.LANCZOS), hot
+
+
+def hud(l, d, p, s, text, spot, button, ring):
+    """The pretend game with its points moved, for the guide to putting the boxes right."""
+    x0, y0, x1, y1 = SCENE
+    now, fixed = l.name, l.past("box")
+
+    def at(box):
+        return x0 + box[0], y0 + box[1], x0 + box[2], y0 + box[3]
+    if now in ("debug", "over"):                        # the window behind the cog
+        d.rounded_rectangle(p(x0 + 40, y0 + 24, x1 - 40, y1 - 24), 9 * s, fill="#0f1117")
+        d.rounded_rectangle(p(x0 + 40, y0 + 24, x0 + 170, y1 - 24), 9 * s, fill="#14161e")
+        for i, name in enumerate(("Tickets", "Journeys", "Timings", "Tutorials", "Debug", "Settings")):
+            box = x0 + 50, y0 + 36 + i * 35, x0 + 160, y0 + 65 + i * 35
+            here = name == "Debug" and now == "over"
+            button("debug" if name == "Debug" else f"page {name}", name, *box, "#2a2450" if here else "#14161e", INK if here else SOFT)
+            if name == "Debug" and now == "debug":
+                ring(*box)
+        if now == "over":
+            text(x0 + 192, y0 + 54, "See what it sees", "semi", 16, INK)
+            text(x0 + 192, y0 + 80, "Shows where it's looking, over the game.", "text", 13, SOFT)
+            box = x0 + 192, y0 + 100, x0 + 362, y0 + 132
+            button("over", "Show it over the game", *box, HOT, "white")
+            ring(*box)
+        return
+    # the game, with the things it reads
+    d.rectangle(p(x0 + 9, y0 + 200, x1 - 9, y1 - 9), fill="#1f2b3a")
+    a, t, b, e = at(NOW)
+    d.rounded_rectangle(p(a, t, b, e), 12 * s, fill="#10131a")
+    d.ellipse(p(a + 9, t + 6, a + 23, t + 20), fill="#d9a441")
+    text(a + 32, (t + e) / 2, "1,786", "bold", 15, INK)
+    if now == "map":
+        for name, *box in PLACES:
+            box, gone = at(box), name == "Points"
+            d.rounded_rectangle(p(*box), 4 * s, outline="#ff8a8f" if gone else GOOD, width=round(2.5 * s))
+            text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, name, "semi", 12, "#ff8a8f" if gone else GOOD, "mm")
+            spot("map" if gone else f"part {name}", *box)
+            if gone:
+                ring(*box)
+        return
+    if now == "box":                                    # the dark sheet you draw on
+        d.rounded_rectangle(p(*SCENE), 9 * s, fill="#10151d")
+        d.rounded_rectangle(p(a, t, b, e), 12 * s, fill="#262c38")
+        d.ellipse(p(a + 9, t + 6, a + 23, t + 20), fill="#d9a441")
+        text(a + 32, (t + e) / 2, "1,786", "bold", 15, INK)
+        text((x0 + x1) / 2, y0 + 150, "Draw a box round your points", "semi", 17, INK, "mm")
+        if l.rect:
+            d.rectangle(p(*at(l.rect)), outline="white", width=round(2.5 * s))
+        spot("sheet", *SCENE)
+        return
+    picked = l.past("pick")
+    if picked:
+        d.rounded_rectangle(p(*at((56, 60, 158, 94) if fixed else PLACES[5][1:])), 4 * s, outline=GOOD if fixed else "#ff8a8f", width=round(2.5 * s))
+    # the bar you get over the game
+    l_, top, r_ = x0 + 14, y0 + 128, x1 - 14
+    d.rounded_rectangle(p(l_, top, r_, top + 104), 8 * s, fill="#1e212b")
+    text(l_ + 12, top + 20, "Checking: Points" if picked else "Checking: Timetable", "semi", 13, INK)
+    for what, say, x, wide in (("draw", "Draw it", r_ - 222, 66), ("back", "Put back", r_ - 150, 72), ("finish", "Done", r_ - 72, 62)):
+        box = x, top + 8, x + wide, top + 32
+        button(what if what != "back" else "part back", say, *box, HOT if what == "draw" else "#343948", size=12)
+        if what == now:
+            ring(*box)
+    each = (r_ - l_ - 16) / len(PLACES)
+    for i, (name, *_) in enumerate(PLACES):
+        box = l_ + 8 + i * each + 2, top + 42, l_ + 8 + (i + 1) * each - 2, top + 68
+        lit = name == ("Points" if picked else "Timetable")
+        button("pick" if name == "Points" else f"part {name}", name, *box, HOT if lit else "#343948", size=11.5)
+        if name == "Points" and now == "pick":
+            ring(*box)
+    said, ink = ("Got it. It'll use that from now on.", GOOD) if fixed else ("Can't read your points here. Press Draw it.", "#ff8a8f") if picked else ("Working: it has read all 8 stops.", GOOD)
+    text(l_ + 12, top + 86, said, "text", 13, ink)
 
 
 def station(l, d, p, s, text, spot, button, ring):
@@ -481,18 +622,18 @@ def station(l, d, p, s, text, spot, button, ring):
 
 
 def lesson(mode, settings):
-    """mode: Guard, Driver, or How to guard."""
-    return Lesson(mode, settings) if mode in settings.MODES else Doors(settings)
+    """mode: Guard, Driver, How to guard, or MOVED_."""
+    return Lesson(mode, settings) if mode in settings.MODES else Moved(settings) if mode == MOVED_ else Doors(settings)
 
 
 class Tutorial:
     """The window. It can be dragged about, and never takes focus from the game."""
 
     def __init__(self, root, settings):
-        self.root, self.settings, self.win, self.away = root, settings, None, False     # away: there's a real ticket to look at
+        self.root, self.settings, self.win, self.away, self.fix = root, settings, None, False, None     # away: there's a real ticket to look at
 
     def show(self, mode, game):
-        """mode: Guard, Driver, or How to guard."""
+        """mode: Guard, Driver, How to guard, or MOVED_."""
         self.close()
         x0, y0, x1, y1 = game
         self.k = max(.6, (y1 - y0) / 1080)
@@ -531,17 +672,31 @@ class Tutorial:
 
     def _down(self, e):
         self.pressed = self._under(e)
+        self._sheet(e, "down")
         self.grip = None if self.pressed else (e.x_root - self.at[0], e.y_root - self.at[1])
 
+    def _sheet(self, e, how):
+        """Drawing on the pretend game."""
+        if self.pressed == "sheet":
+            self.lesson.drag(e.x / self.k - SCENE[0], e.y / self.k - SCENE[1], how)
+
     def _drag(self, e):
+        self._sheet(e, "move")
         if self.grip:
             self.at = [e.x_root - self.grip[0], e.y_root - self.grip[1]]
 
     def _up(self, e):
+        self._sheet(e, "up")
         name, self.pressed, self.grip = self.pressed, None, None
         if not name or name != self._under(e):
             return
-        if name == "how":                           # straight on to the full guarding tutorial
+        if name == "fix":                               # the real thing
+            self.finish()
+            if self.fix:
+                self.fix()
+        elif name == "sheet":
+            pass
+        elif name == "how":                           # straight on to the full guarding tutorial
             self.settings.set("taught_guard", True)
             self.lesson = Doors(self.settings)
         elif self.lesson.press(name):
@@ -570,7 +725,7 @@ class Tutorial:
             self.placed = place
             system.place(self.h, *place, *self.size)
         blink = int(now / .45) % 2 == 0
-        look = l.mode, l.moving(), getattr(l, "nudge", ""), len(getattr(l, "looked", ())), l.at, l.ticked, l.top, round(l.miles, 3), l.card, len(l.seen), l.settings["driver_near"], self.hover, blink and not l.ticked
+        look = l.mode, l.moving(), getattr(l, "rect", None), getattr(l, "nudge", ""), len(getattr(l, "looked", ())), l.at, l.ticked, l.top, round(l.miles, 3), l.card, len(l.seen), l.settings["driver_near"], self.hover, blink and not l.ticked
         if look != self.shown and not self.away:
             self.shown = look
             pic, self.hot = draw(l, self.z, self.hover, look[-1])

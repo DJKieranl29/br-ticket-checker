@@ -103,6 +103,28 @@ for step in l.steps:
         l.press("next")
 ok("and closed", l.press("next"))
 
+# ---------- moved your HUD ----------
+l = tutorial.Moved(settings)
+l.press("part Ticket")
+ok("only what's moved needs fixing", l.name == "map" and l.nudge)
+for name in ("map", "debug", "over", "pick", "draw"):
+    ok(f"{name} moves it on", l.name == name and name in tutorial.draw(l, 1)[1] and not l.press(name) and l.name != name)
+
+
+def drag(*box):
+    l.drag(*box[:2], "down")
+    l.drag(200, 200, "move")
+    l.drag(*box[2:], "up")
+    return l.name
+
+
+a, t, b, e = tutorial.NOW
+ok("a click isn't a box", drag(a, t, a + 2, t + 1) == "box" and l.nudge.startswith("Too small"))
+ok("nor one that misses some", drag(a + 30, t, b, e) == "box" and "outside" in l.nudge)
+ok("nor one that's far too big", drag(0, 0, 500, 200) == "box" and l.nudge.startswith("Too loose"))
+ok("a good one is kept, drawn backwards too", drag(b + 5, e + 5, a - 5, t - 5) == "finish" and not l.nudge)
+ok("Done finishes it", not l.press("finish") and l.name == "end" and "fix" in tutorial.draw(l, 1)[1])
+
 # ---------- every page draws ----------
 for mode in ("Guard", "Driver"):
     l = Lesson(mode, settings)

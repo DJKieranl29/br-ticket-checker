@@ -491,6 +491,8 @@ class Window:
                 self.win.iconify()                      # out of the way of the game
         self.debug = self._button(r, "", go, True)
         self.debug.pack(side="left")
+        if self.teach:
+            self._button(r, "Show me how", lambda: self.teach("If you've moved your HUD")).pack(side="right")
         self.state = tk.Label(r, bg=self.CARD, fg=self.INK, font=system.ui("text", 10), anchor="w")
         self.state.pack(side="left", padx=14)
         card, _ = self._card(f, "Timetable stops it has read", True, 0)
@@ -596,21 +598,22 @@ class Window:
         """All of them, to do again whenever you like."""
         import tutorial                                 # it uses this file too
         self._title(f, "Tutorials", "Do any of these again whenever you like. They open over the game, and nothing in them touches it.")
-        self.views = []
+        f, self.views = self._scrolls(f), []
         for mode, step, text in (("How to guard", 5, "A whole stop from start to finish: getting to your local door, the platform, the doors, the orange lights and the driver."),
                                  ("Guard", 3, "How the ticket checker works: your panel, the timetable, and what each result means."),
-                                 ("Driver", 1, "How driver mode works: the card that comes up near a station, its colours, and how early you see it.")):
+                                 ("Driver", 1, "How driver mode works: the card that comes up near a station, its colours, and how early you see it."),
+                                 (tutorial.MOVED_, 0, "Show it where things are now, if you've moved the points, timetable or anything else on your screen.")):
             card, _ = self._card(f)
             lesson = tutorial.lesson(mode, self.settings)
             lesson.at = step
             l, t, r, b = tutorial.SCENE
             view = tutorial.draw(lesson, 1)[0].crop((l, t, r, b))
-            self.views.append(ImageTk.PhotoImage(view.resize((round(view.width * .52), round(view.height * .52)), Image.LANCZOS), master=self.win))
+            self.views.append(ImageTk.PhotoImage(view.resize((round(view.width * .4), round(view.height * .4)), Image.LANCZOS), master=self.win))
             tk.Label(card, image=self.views[-1], bg=self.CARD, bd=0).pack(side="left")
             self._button(card, "Start", lambda mode=mode: self.teach and self.teach(mode), True).pack(side="right", padx=(16, 6))
             words = tk.Frame(card, bg=self.CARD)
             words.pack(side="left", fill="x", expand=True, padx=(20, 0))
-            tk.Label(words, text=mode if mode == "How to guard" else f"{mode} mode", bg=self.CARD, fg=self.INK, font=system.ui("semi", 14), anchor="w", bd=0).pack(fill="x")
+            tk.Label(words, text=f"{mode} mode" if mode in self.settings.MODES else mode, bg=self.CARD, fg=self.INK, font=system.ui("semi", 14), anchor="w", bd=0).pack(fill="x")
             tk.Label(words, text=text, bg=self.CARD, fg=self.SOFT, font=system.ui("text", 10), anchor="w", justify="left", wraplength=400, bd=0).pack(fill="x", pady=(4, 0))
 
     def _credits(self, f):

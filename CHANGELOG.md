@@ -2,8 +2,9 @@
 
 The Changelog tab in the ticket checker shows this page.
 
-## 1.10.1 - 31 Dec 2026
+## 1.10.2 - 31 Dec 2026
 
+- **New:** a guide for when you've moved your HUD. It shows you how to move the places it looks at, then takes you to your own game to do it.
 - **New:** a **Tutorials** page in the menu behind the cog, so you can do **How to guard** or the guard and driver tutorials again at any time.
 
 ## 1.10.0 - 31 Dec 2026

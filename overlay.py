@@ -651,6 +651,7 @@ def main(screen=None):
     window.shortcuts = shortcut.can() and (lambda: short.show(state["box"]))
     tell = notice.Report(root, table.tickets, lambda t: news.report(t, t["shot"] and table.tickets.folder / t["shot"]))
     lesson = tutorial.Tutorial(root, settings)
+    lesson.fix = finder.show
     window.teach = lambda mode: lesson.show(mode, state["box"])
     choose.picked = lambda: state.update(teach=True)
     chip = notice.Chip(root, lambda: choose.show(state["box"]))
