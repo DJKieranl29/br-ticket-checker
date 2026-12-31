@@ -47,6 +47,14 @@ def draw(d, at, sign, size, ink, back):
         line(.4, -.7, .75, -.35, .4, 0)
         line(.8, .4, -.75, .4)
         line(-.4, .05, -.75, .4, -.4, .75)
+    elif sign == "\ue7f4":                                  # screen
+        d.rounded_rectangle(p(-.9, -.75)[0] + p(.9, .45)[0], size * .08, outline=ink, width=w)
+        line(0, .5, 0, .8)
+        line(-.4, .8, .4, .8)
+    elif sign == "\ue718":                                  # pin
+        line(-.4, -.85, .4, -.85)
+        line(-.28, -.8, -.28, -.1, -.6, .25, .6, .25, .28, -.1, .28, -.8)
+        line(0, .3, 0, .9)
     elif sign == "\ue946":                                  # information
         d.ellipse(p(-.85, -.85)[0] + p(.85, .85)[0], outline=ink, width=w)
         line(0, -.05, 0, .42)

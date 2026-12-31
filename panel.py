@@ -192,7 +192,7 @@ class Window:
              ("Changelog", "\ue81c"), ("Credits", "\ue946"))
 
     def __init__(self, root, settings, journeys, times, new_train, tickets=None, updates=None, table=None, finder=None, restart=None):
-        self.restart = restart
+        self.restart, self.shortcuts, self.teach = restart, None, None
         self.chime = driver.Chime(root, settings)
         self.root, self.settings, self.journeys, self.times, self.new_train = root, settings, journeys, times, new_train
         self.tickets, self.seen, self.only_wrong = tickets, None, False
@@ -695,6 +695,10 @@ class Window:
 
         group("What you're doing")
         choice("mode", "Mode. It asks each time it starts, and you can switch whenever you like", s.MODES)
+        if self.teach:
+            r = row("Tutorials. How to guard takes you through a whole stop")
+            for mode in ("How to guard", "Driver", "Guard"):
+                ui.Button(r, mode, lambda mode=mode: self.teach(mode), size=9, padx=12, pady=5).pack(side="right", padx=(4, 0))
         group("Driver mode")
         choice("driver_near", "Show the card this many miles from a station", s.NEAR, lambda v: f"{v:g}")
         choice("driver_place", "Where it goes", s.SIDES)
@@ -729,6 +733,10 @@ class Window:
         b = ui.Button(row("Changed to a different service?"), "New train", size=9, padx=12, pady=5)
         b.bind("<Button-1>", lambda e: (self.new_train(), b.config(text="Done"), b.after(1200, lambda: b.config(text="New train"))))
         b.pack(side="right")
+        if self.shortcuts:
+            b = ui.Button(row("Shortcut on your desktop or " + ("Dock" if system.MAC else "taskbar")), "Add one", size=9, padx=12, pady=5)
+            b.bind("<Button-1>", lambda e: self.shortcuts())
+            b.pack(side="right")
         if not self.updates:
             return
         group("Updates")

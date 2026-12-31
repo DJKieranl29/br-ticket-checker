@@ -19,8 +19,10 @@ import lens
 import notice
 import panel
 import sell
+import shortcut
 import system
 import trip
+import tutorial
 import update
 from lens import frame
 from paths import DATA, sound
@@ -644,9 +646,15 @@ def main(screen=None):
     pop = notice.Update(root, lambda: again.append("--update") if updates.updater.can else webbrowser.open(update.PAGE), updates.updater.can)
     end, ask = notice.Summary(root), notice.Scroll(root)
     choose = notice.Choose(root, settings)
+    short = notice.Shortcuts(root, settings)
+    window.shortcuts = shortcut.can() and (lambda: short.show(state["box"]))
+    lesson = tutorial.Tutorial(root, settings)
+    window.teach = lambda mode: lesson.show(mode, state["box"])
+    choose.picked = lambda: state.update(teach=True)
     chip = notice.Chip(root, lambda: choose.show(state["box"]))
     machine = sell.Machine(root, lambda at: setattr(table, "cover", at))
-    state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None, "since": None}
+    state = {"box": (0, 0, root.winfo_screenwidth(), root.winfo_screenheight()), "last": None, "hot": {}, "item": None, "since": None, "top": 0,
+             "mode": settings["mode"], "teach": False}       # teach: just picked what to do, so show them how
 
     def under(e):
         """What the mouse is over on the panel."""
@@ -684,6 +692,9 @@ def main(screen=None):
         if again:
             root.destroy()
             return
+        if time.perf_counter() - state["top"] > .25:    # other always-on-top programs can get over it
+            system.keep_on_top()
+            state["top"] = time.perf_counter()
         item = None
         while not q.empty():
             item = q.get()
@@ -741,10 +752,17 @@ def main(screen=None):
             x, y = spot(place, state["box"], w, h, system.scale())
             system.place(hwnd, x, y, w, h)
             system.show(face, hwnd, pic, panel.CLEAR)
+        if settings["mode"] != state["mode"]:           # switched from the window
+            state["mode"], state["teach"] = settings["mode"], True
+        lesson.away = bool(table.ticket or table.alarm is not None or table.watch.blocking)
+        if state["teach"] and not (choose.win or short.win or lesson.win or lesson.away):
+            state["teach"] = False
+            if not settings["taught_" + state["mode"].lower()]:
+                lesson.show(state["mode"], state["box"])
         marks.show([units(m) for m in table.marks], state["box"])
         finder.tick()
-        quiet = table.ticket or table.busy or table.alarm is not None
-        working = table.box and not drive and (table.now.stops or table.watch.guarding or table.ticket)
+        quiet = table.ticket or table.busy or table.alarm is not None or lesson.win
+        working = table.box and not drive and (table.now.stops or table.watch.guarding or table.ticket) and not lesson.win
         ask.tick(table.now, settings["scroll"] and settings["mode"] == "Guard" and working and table.alarm is None, state["box"])
         pop.tick(settings["updates"] and updates.ready, quiet or ask.win, state["box"])
         over = settings["summary"] and table.journeys.done
@@ -755,7 +773,10 @@ def main(screen=None):
 
     tick()
     if not {"--restart", "--update", "--idle"} & set(sys.argv):   # a fresh start, not one in the middle of a trip
-        root.after(400, lambda: choose.show(state["box"]))
+        def ask_mode():
+            choose.show(state["box"])
+        first = shortcut.can() and not settings["shortcuts"]
+        root.after(400, lambda: short.show(state["box"], ask_mode) if first else ask_mode())
     if screen:
         screen.ready(lambda: window.show("Changelog"))
     root.mainloop()

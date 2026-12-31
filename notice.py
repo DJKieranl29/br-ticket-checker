@@ -5,6 +5,7 @@ from datetime import datetime
 
 from PIL import Image, ImageDraw, ImageTk
 
+import shortcut
 import system
 from store import passengers
 from ui import glyph
@@ -50,14 +51,36 @@ class Pop:
         b.bind("<Button-1>", lambda e: do())
         return b
 
+    def tile(self, row, i, title, sign, text, lit, do):
+        """A big button with a picture. Returns (it, its title, its text)."""
+        px = lambda n: round(n * self.k)
+        edge = tk.Frame(row, bg=HOT if lit else EDGE, cursor="hand2")
+        edge.grid(row=0, column=i, sticky="nsew", padx=px(4))
+        row.columnconfigure(i, weight=1, uniform="tile")
+        tile = tk.Frame(edge, bg=TILE)
+        tile.pack(fill="both", expand=True, padx=max(1, px(2)), pady=max(1, px(2)))
+        mark = Image.new("RGB", (px(44) * 2,) * 2, TILE)
+        glyph(ImageDraw.Draw(mark), (px(44), px(44)), sign, px(58), INK, TILE)
+        self.pics.append(ImageTk.PhotoImage(mark.resize((px(44),) * 2, Image.LANCZOS), master=self.win))
+        parts = [edge, tile, tk.Label(tile, image=self.pics[-1], bg=TILE, bd=0), self.label(tile, title, "semi", 18),
+                 self.label(tile, text, "text", 12, SOFT, justify="center")]
+        for part, gap in zip(parts[2:], ((14, 4), (0, 2), (0, 16))):
+            part.config(anchor="center")
+            part.pack(fill="x", padx=px(8), pady=(px(gap[0]), px(gap[1])))
+        for part in parts:
+            part.bind("<Button-1>", lambda e: do())
+            part.bind("<Enter>", lambda e: edge.config(bg=HOT))
+            part.bind("<Leave>", lambda e: edge.config(bg=HOT if lit else EDGE))
+        return tile, parts[3], parts[4]
+
     def put(self, right=False):
         """Show it at the side of the game, as tall as it needs to be."""
         self.win.update_idletasks()
         x0, y0, x1, y1 = self.game
         gap, wide = round(8 * self.k), round(self.WIDE * self.k)
         tall = self.body.winfo_reqheight() + self.thin + round(12 * self.k)
-        if right == "middle":
-            x, y = (x0 + x1 - wide) // 2, y0 + round((y1 - y0 - tall) * .4)
+        if right in ("middle", "top"):
+            x, y = (x0 + x1 - wide) // 2, y0 + (round((y1 - y0 - tall) * .4) if right == "middle" else gap)
         else:
             x, y = x1 - wide - gap if right else x0 + gap, y0 + round((y1 - y0) * (.2 if right else .3))
         system.place(self.h, x, y, wide, tall)
@@ -218,7 +241,7 @@ class Choose(Pop):
 
     def __init__(self, root, settings, clock=time.monotonic):
         super().__init__(root, clock)
-        self.settings, self.picks = settings, {}
+        self.settings, self.picks, self.picked = settings, {}, None      # picked: called once you've chosen
 
     def show(self, game):
         body, px = self.open("What are you doing?", game)
@@ -227,30 +250,64 @@ class Choose(Pop):
         row.pack(fill="x", padx=px(10), pady=(px(12), 0))
         self.pics = []
         for i, (mode, sign, text) in enumerate(self.WHAT):
-            now = self.settings["mode"] == mode
-            edge = tk.Frame(row, bg=HOT if now else EDGE, cursor="hand2")
-            edge.grid(row=0, column=i, sticky="nsew", padx=px(4))
-            row.columnconfigure(i, weight=1, uniform="mode")
-            tile = tk.Frame(edge, bg=TILE)
-            tile.pack(fill="both", expand=True, padx=max(1, px(2)), pady=max(1, px(2)))
-            mark = Image.new("RGB", (px(44) * 2,) * 2, TILE)
-            glyph(ImageDraw.Draw(mark), (px(44), px(44)), sign, px(58), INK, TILE)
-            self.pics.append(ImageTk.PhotoImage(mark.resize((px(44),) * 2, Image.LANCZOS), master=self.win))
-            parts = [edge, tile, tk.Label(tile, image=self.pics[-1], bg=TILE, bd=0), self.label(tile, mode, "semi", 18),
-                     self.label(tile, text, "text", 12, SOFT, justify="center")]
-            for part, gap in zip(parts[2:], ((14, 4), (0, 2), (0, 16))):
-                part.config(anchor="center")
-                part.pack(fill="x", padx=px(8), pady=(px(gap[0]), px(gap[1])))
-            for part in parts:
-                part.bind("<Button-1>", lambda e, mode=mode: self.pick(mode))
-                part.bind("<Enter>", lambda e, edge=edge: edge.config(bg=HOT))
-                part.bind("<Leave>", lambda e, edge=edge, now=now: edge.config(bg=HOT if now else EDGE))
-            self.picks[mode] = tile
+            self.picks[mode] = self.tile(row, i, mode, sign, text, self.settings["mode"] == mode, lambda mode=mode: self.pick(mode))[0]
         self.put("middle")
 
     def pick(self, mode):
         self.settings.set("mode", mode)
         self.dismiss()
+        if self.picked:
+            self.picked()
+
+
+class Shortcuts(Pop):
+    """Offers a desktop shortcut and help with pinning it. Comes up once by itself, before anything else is asked."""
+    WIDE, BAR = 470, "Dock" if system.MAC else "Taskbar"
+
+    def __init__(self, root, settings, clock=time.monotonic):
+        super().__init__(root, clock)
+        self.settings, self.then = settings, None
+
+    def show(self, game, then=None):
+        """then: what to do once they've finished."""
+        body, px = self.open("Want to find this easily next time?", game)
+        self.then = then
+        self.hint = self.label(body, "Pick either, both or neither. It's in Settings if you change your mind.", "text", 13, SOFT,
+                               wraplength=px(self.WIDE - 30), justify="left")
+        self.hint.pack(fill="x", padx=px(14))
+        row = tk.Frame(body, bg=BG)
+        row.pack(fill="x", padx=px(10), pady=(px(12), 0))
+        self.pics = []
+        self.desk = self.tile(row, 0, "Desktop", "\ue7f4", "Add a shortcut to\nyour desktop", False, self.desktop)
+        self.bar_ = self.tile(row, 1, self.BAR, "\ue718", f"Keep it on your {self.BAR if system.MAC else 'taskbar'}.\nTakes one more click", False, self.pin)
+        row = tk.Frame(body, bg=BG)
+        row.pack(fill="x", padx=px(14), pady=(px(12), 0))
+        self.no = self.button(row, "No thanks", QUIET, self.done)
+        self.put("middle")
+
+    def _try(self, do, tile, title, text):
+        try:
+            do()
+        except OSError:
+            title, text = "Didn't work", "Your computer\nwouldn't allow it"
+        tile[1].config(text=title, fg=BAD if title == "Didn't work" else GOOD)
+        tile[2].config(text=text)
+        self.no.config(text="Done", bg=HOT)
+        return title != "Didn't work"
+
+    def desktop(self):
+        self._try(shortcut.desktop, self.desk, "Added", "It's on\nyour desktop")
+
+    def pin(self):
+        if self._try(shortcut.pin, self.bar_, "Nearly there", "Follow the step\nat the top"):
+            self.hint.config(text=shortcut.STEPS, fg=INK)
+            self.put("top")                             # out of the way of the folder
+
+    def done(self):
+        self.settings.set("shortcuts", True)
+        self.dismiss()
+        if self.then:
+            self.then()
 
 
 class Chip:

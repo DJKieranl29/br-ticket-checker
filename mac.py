@@ -252,6 +252,7 @@ def hush():
 
 # ---------- our windows ----------
 _count = itertools.count(1)
+_floats = []
 CLEAR = "systemTransparent"
 
 
@@ -284,8 +285,27 @@ def float_window(w, through=False, clear=None, alpha=1.0, hidden=False):
         if hidden:
             n.setSharingType_(0)
         n.setLevel_(1000)                                   # above full screen games
+        _floats.append((w, n))
     place((w, n, through), -9000, -9000, 10, 10)
     return w, n, through
+
+
+def keep_on_top():
+    """Put our floating windows back above anything that has got over them, in the same order and without taking focus."""
+    _floats[:] = [(w, n) for w, n in _floats if w.winfo_exists()]
+    with objc.autorelease_pool():
+        mine, others, covered = {int(n.windowNumber()): n for _, n in _floats}, [], False
+        ours = []
+        for pid, _, wid, layer, (x, y, w, h) in _windows():     # front to back
+            if wid in mine:
+                ours.append(mine[wid])
+                covered = covered or layer != 1000 or any(x < l + ow and l < x + w and y < t + oh and t < y + h for l, t, ow, oh in others)
+            elif pid != os.getpid() and layer <= 1000:          # higher ones, like the mouse, belong there
+                others.append((x, y, w, h))
+        if covered:
+            for n in reversed(ours):
+                n.setLevel_(1000)
+                n.orderFrontRegardless()
 
 
 def place(h, x, y, w, ht):

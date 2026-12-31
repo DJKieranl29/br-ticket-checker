@@ -62,6 +62,7 @@ import mac
 import notice
 import overlay
 import panel
+import tutorial
 
 bad, windows, tables = 0, [], []
 
@@ -211,6 +212,14 @@ def drive():
         overlay_root[0].after(0, lambda: windows[0].book.select(windows[0].tabs["Debug"]))
         time.sleep(1)
         shoot("7-timetable")
+        big = lambda: [w for w in mac._windows() if w[0] == os.getpid() and w[3] == 1000 and w[4][0] > 0 and w[4][2] > 300 and w[4][3] > 300]
+        for i, mode in enumerate(("Guard", "Driver", "How to guard")):
+            overlay_root[0].after(0, lambda mode=mode: windows[0].teach(mode))
+            ok(f"the {mode} tutorial", wait(big, 6), mac._windows()[:9])
+            time.sleep(1)
+            shoot(f"7-tutorial-{i}")
+        overlay_root[0].after(0, lessons[0].close)
+        ok("closes again", wait(lambda: not big(), 6))
         # the timetable debugger: drag the box away with the real mouse, then have it find its own way back
         finder = windows[0].finder
         overlay_root[0].after(0, lambda: (windows[0].win.withdraw(), finder.show()))
@@ -275,7 +284,7 @@ def bigger():
 
 
 bigger()
-overlay_root, choices = [], []
+overlay_root, choices, lessons = [], [], []
 make, make_table = panel.Window, overlay.Timetable
 
 
@@ -291,13 +300,20 @@ class Kept(notice.Choose):
         choices.append(self)
 
 
+class Taught(tutorial.Tutorial):
+    def __init__(self, *a):
+        super().__init__(*a)
+        lessons.append(self)
+
+
 def keep_table(*a):
     tables.append(make_table(*a))
     return tables[0]
 
 
-panel.Window, overlay.Timetable, notice.Choose = keep_window, keep_table, Kept
+panel.Window, overlay.Timetable, notice.Choose, tutorial.Tutorial = keep_window, keep_table, Kept, Taught
 mac.APPS = ("Python", "python", "python3", "python3.13")
+overlay.settings.data.update(taught_guard=True, taught_driver=True)     # opened near the end instead
 scene(ticket=False)
 child = subprocess.Popen([sys.executable, __file__, "--game", str(tmp)])
 threading.Timer(330, lambda: (print("FAIL took too long", flush=True), child.kill(), os._exit(1))).start()

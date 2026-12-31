@@ -17,6 +17,11 @@ ctypes.windll.shcore.SetProcessDpiAwareness(2)
 u.FindWindowW.restype = u.GetForegroundWindow.restype = u.GetParent.restype = wintypes.HWND
 u.WindowFromPoint.restype, u.WindowFromPoint.argtypes = wintypes.HWND, [wintypes.POINT]
 u.GetAncestor.restype, u.GetAncestor.argtypes = wintypes.HWND, [wintypes.HWND, wintypes.UINT]
+u.GetTopWindow.restype = u.GetWindow.restype = wintypes.HWND
+u.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+u.IsWindowVisible.argtypes = [wintypes.HWND]
+u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 u.IsIconic.argtypes = [wintypes.HWND]
 u.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 u.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
@@ -28,6 +33,7 @@ u.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
 Q, E = 0x51, 0x45
 HELD = (0x01, 0x02, 0x11, 0x12, 0x5B, 0x5C)         # mouse buttons, Ctrl, Alt, Windows
 _ours = set()                                       # our own windows that may sit over the game
+_floats, _above = set(), set()                      # all that float, and windows Windows itself keeps above them
 
 
 # ---------- the game's window ----------
@@ -206,7 +212,46 @@ def float_window(w, through=False, clear=None, alpha=1.0, hidden=False):
     if hidden:
         u.SetWindowDisplayAffinity(h, 0x11)
         _ours.add(h)
+    _floats.add(h)
     return h
+
+
+def _covering():
+    """(our floating windows from the top down, the ones of other programs that cover any of them)."""
+    ours, others, over, h = [], [], set(), u.GetTopWindow(None)
+    pid, me = wintypes.DWORD(), os.getpid()
+    for _ in range(3000):                               # they can change places meanwhile, so never for ever
+        if not h or len(ours) == len(_floats):
+            break
+        if u.IsWindowVisible(h):
+            r = wintypes.RECT()
+            u.GetWindowRect(h, ctypes.byref(r))
+            if h in _floats:
+                ours.append(h)
+                if r.right > -8000:                     # not one that's been put away
+                    over |= {o for o, b in others if b.left < r.right and r.left < b.right and b.top < r.bottom and r.top < b.bottom}
+            elif r.right > r.left and r.bottom > r.top:
+                u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+                if pid.value != me:
+                    others.append((h, r))
+        elif h in _floats:
+            ours.append(h)
+        h = u.GetWindow(h, 2)
+    return ours, over
+
+
+def keep_on_top():
+    """Put our floating windows back above anything that has got over them, in the same order and without taking focus."""
+    global _above
+    ours, over = _covering()
+    _floats.intersection_update(ours)                   # the rest have closed
+    _ours.intersection_update(ours)
+    if not over - _above:
+        _above &= over
+        return
+    for h in reversed(ours):
+        u.SetWindowPos(h, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200)
+    _above = _covering()[1]                             # the Start menu and the like: nothing can go over those
 
 
 def place(h, x, y, w, ht):

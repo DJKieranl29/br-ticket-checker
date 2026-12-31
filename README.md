@@ -20,7 +20,7 @@ You need Windows 10 or 11 set to English, or a [Mac](#setup-on-a-mac) with macOS
 
 1. **[Download br-ticket-checker.exe](https://github.com/DJKieranl29/br-ticket-checker/releases/latest/download/br-ticket-checker.exe)** and put it somewhere you'll keep it, like your Desktop.
 2. **Double-click it.** Windows will probably say it "protected your PC". That's because the file isn't signed with a paid certificate, so Windows doesn't know who made it. If you're happy to run it, click **More info**, then **Run anyway**. If you aren't, don't: all the code is on this page, and you can [run it from the code](#running-it-from-the-code) instead.
-3. **Wait for it to start.** A "Ticket checker" box shows while it loads. The first time can take up to half a minute while Windows scans it.
+3. **Wait for it to start.** A "Ticket checker" box shows while it loads. The first time can take up to half a minute while Windows scans it. The first time, it offers a shortcut, asks if you're a guard or a driver, then shows you how it works with a pretend game to try things in.
 4. **Open British Railway.** A small panel appears at the bottom right of the game, next to the valid ticket types.
 
 Only download it from this page. If your antivirus blocks it, don't turn the antivirus off: run it from the code instead.
@@ -108,6 +108,8 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 | Panel position | Bottom right or top right |
 | Say when to check tickets | The journey advice |
 | Mode | Guard or Driver. It asks each time it starts, and you can switch at any time |
+| Tutorials | See the Guard or Driver tutorial again, or **How to guard**, which takes you through a whole stop from unlocking the panel to leaving the platform |
+| Shortcut | Puts one on your desktop, or helps you pin it to the taskbar (the Dock on a Mac) |
 | Driver mode | How far from a station the card comes up (0.40 miles to start with), where it goes, its size, what it shows, and the sound. Choose your own .wav or .mp3 if you like |
 | Remind me to scroll the timetable | A message until every stop has been read |
 | Summary of the trip | The totals at the end of each route |
