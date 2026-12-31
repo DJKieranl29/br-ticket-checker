@@ -2,6 +2,10 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.10.1 - 31 Dec 2026
+
+- **New:** a **Tutorials** page in the menu behind the cog, so you can do **How to guard** or the guard and driver tutorials again at any time.
+
 ## 1.10.0 - 31 Dec 2026
 
 - **New:** a tutorial the first time you use guard or driver mode, with a pretend game to try things in.
