@@ -92,7 +92,7 @@ Q and E only work with the game in front and a ticket open. Wait for the result 
 ## The window (cog)
 
 - **Tickets:** every ticket you've checked, with a picture, what was read and why it got its result. Mark mistakes and add notes here.
-- **Journeys:** your past journeys: where each train ran from and to, its stops, how many passengers you checked, valid and invalid, and the points you earned. At the end of each route a summary of the trip pops up. Points are read from the counter at the top right of the game, so keep it uncovered.
+- **Journeys:** your past journeys: where each train ran from and to, its stops, how many passengers you checked, valid and invalid, and the points you earned. A summary of the trip pops up once you've been guarding at the last stop for 20 seconds. Points are read from the counter at the top right of the game, so keep it uncovered.
 - **Timings:** how long each run and stop takes.
 - **Tutorials:** do the Guard or Driver tutorial again, or **How to guard**, which takes you through a whole stop from getting to your local door to leaving the platform. There's also one for putting it right if you've moved your HUD.
 - **Debug:** see what it reads, and [put it right](#if-it-reads-something-wrong).

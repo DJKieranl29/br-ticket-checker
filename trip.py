@@ -23,6 +23,7 @@ from store import load, save
 
 SHORT = 75          # a run shorter than this isn't worth starting checks on
 GUARDING = 50       # until we've timed some
+ENDED = 20          # seconds guarding at the last stop before the summary comes up
 OPENING, OPEN, CLOSING, LEAVING, OTHER = "opening", "open", "closing", "leaving", "other"
 CUES = ((LEAVING, ("cleared the station", "wait until train has")), (OPEN, ("doors open",)),
         (OPENING, ("unlock doors", "open local")), (CLOSING, ("close doors", "doors closing")))
@@ -229,8 +230,8 @@ class Trip:
             if self.journeys:
                 self.journeys.arrived(sched.train, self.name(sched, self.at), None, self.route(sched))
         if self.journeys and self.state == "station" and sched.bottom and self.at in sched.rows and self.at == sched._times()[-1] \
-                and not self._first(sched) and now - (self.cue_at or 0) > 8:
-            self.journeys.complete()        # the last stop, and nothing left to do with the doors
+                and not self._first(sched) and now - self.since >= ENDED:
+            self.journeys.complete()        # the end of the route
         if self.state == "station" and now - self.since > 5400 or self.state == "running" and now - self.since > 1800:
             self.forget()
 

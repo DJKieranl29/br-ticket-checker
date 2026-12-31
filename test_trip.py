@@ -185,6 +185,17 @@ S.current = 38                                  # the timetable was covered, so 
 s.play((None, 5))
 ok("never goes backwards", s.trip.at == 43, s.trip.at)
 S.current = None
+(tmp / "end").mkdir()
+s = Sim(tmp / "end", 45.0)
+s.play((None, 3), *STOP, (None, 25))
+ok("no summary at a stop along the way, however long", s.trip.at == 45 and s.journeys.done is None, s.trip.at)
+s.play((None, 200), (T.OPEN, 19))
+ok("nor just after arriving at the last one", s.trip.at == 49 and s.journeys.done is None, s.trip.at, s.says())
+s.play((T.OPEN, 2))
+ok("the summary's there after 20 seconds, even with the doors still open", s.journeys.done and s.journeys.done["stops"][-1]["name"] == "Leaton")
+s.journeys.done = None
+s.play((T.CLOSING, 5), (None, 60))
+ok("and only once", s.journeys.done is None)
 (tmp / "turn").mkdir()
 s = Sim(tmp / "turn", 45.0)
 s.trip.state, s.trip.at, s.trip.since = "station", 49, s.t
