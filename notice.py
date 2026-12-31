@@ -260,6 +260,35 @@ class Choose(Pop):
             self.picked()
 
 
+class Report(Pop):
+    """After you press Wrong?: what should it have been, and shall it be reported?"""
+    WIDE, STAYS = 350, 30
+
+    def __init__(self, root, tickets, send, clock=time.monotonic):
+        super().__init__(root, clock)
+        self.tickets, self.send, self.picks = tickets, send, {}
+
+    def ask(self, ticket, game):
+        body, px = self.open("Report it so it gets fixed?", game)
+        self.label(body, "It opens a report on GitHub, already filled in. Drag the picture in, then press Create.", "text", 13, SOFT,
+                   wraplength=px(self.WIDE - 30), justify="left").pack(fill="x", padx=px(14))
+        row = tk.Frame(body, bg=BG)
+        row.pack(fill="x", padx=px(14), pady=(px(10), 0))
+        right = {"VALID": ("Should be invalid",), "INVALID": ("Should be valid",)}.get(ticket["verdict"], ("Should be valid", "Should be invalid"))
+        self.picks = {what: self.button(row, what, HOT, lambda what=what: self.pick(ticket["id"], what)) for what in right}
+        if len(right) == 1:
+            self.picks["Something else"] = self.button(row, "Something else", HOT, lambda: self.pick(ticket["id"], "Something else"))
+        row = tk.Frame(body, bg=BG)
+        row.pack(fill="x", padx=px(14), pady=(px(8), 0))
+        self.no = self.button(row, "Just mark it", QUIET, self.dismiss)
+        self.put()
+
+    def pick(self, tid, what):
+        self.close()
+        self.tickets.mark(tid, what)
+        self.send(self.tickets.get(tid))
+
+
 class Shortcuts(Pop):
     """Offers a desktop shortcut and help with pinning it. Comes up once by itself, before anything else is asked."""
     WIDE, BAR = 470, "Dock" if system.MAC else "Taskbar"

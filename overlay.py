@@ -16,6 +16,7 @@ import debug
 import driver
 import keys
 import lens
+import news
 import notice
 import panel
 import sell
@@ -648,6 +649,7 @@ def main(screen=None):
     choose = notice.Choose(root, settings)
     short = notice.Shortcuts(root, settings)
     window.shortcuts = shortcut.can() and (lambda: short.show(state["box"]))
+    tell = notice.Report(root, table.tickets, lambda t: news.report(t, t["shot"] and table.tickets.folder / t["shot"]))
     lesson = tutorial.Tutorial(root, settings)
     window.teach = lambda mode: lesson.show(mode, state["box"])
     choose.picked = lambda: state.update(teach=True)
@@ -667,6 +669,9 @@ def main(screen=None):
             t = table.ticket and table.tickets.get(table.ticket)
             if t:
                 table.tickets.mark(t["id"], "" if t["wrong"] else "Something else")
+                tell.close()
+                if t["wrong"]:                          # just marked, so offer to report it
+                    tell.ask(t, state["box"])
             system.back_to_game()
         elif name == "settings":
             window.show("Settings" if settings["mode"] == "Driver" else None)
@@ -761,6 +766,7 @@ def main(screen=None):
                 lesson.show(state["mode"], state["box"])
         marks.show([units(m) for m in table.marks], state["box"])
         finder.tick()
+        tell.run_down()
         quiet = table.ticket or table.busy or table.alarm is not None or lesson.win
         working = table.box and not drive and (table.now.stops or table.watch.guarding or table.ticket) and not lesson.win
         ask.tick(table.now, settings["scroll"] and settings["mode"] == "Guard" and working and table.alarm is None, state["box"])

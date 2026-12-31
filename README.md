@@ -67,7 +67,7 @@ Smartcards: tap the card to scan it first. It then reads the details that pop up
 | --- | --- |
 | **E** | Clicks Accept, Reject or Kick, whichever is showing. It won't accept a ticket marked INVALID: pick what's wrong first, or click Accept with the mouse if you disagree |
 | **Q** | Clicks Cancel |
-| **Wrong?** on the panel | Marks the ticket you're on as one the checker got wrong. Click again to undo |
+| **Wrong?** on the panel | Marks the ticket you're on as one the checker got wrong, and offers to report it on GitHub with the details filled in. Click again to undo |
 | **Cog** on the panel | Opens tickets, journeys, timings and settings |
 | **X** on the panel | Closes the checker |
 | **Restart** at the bottom of the menu | Closes the checker and opens it again |
@@ -183,7 +183,7 @@ Still stuck? [Tell me here](https://github.com/DJKieranl29/br-ticket-checker/iss
 
 **Please add a picture.** Seeing what you saw is by far the quickest way for me to fix it.
 
-- **It got a ticket wrong:** click the cog, then **Tickets**, pick the ticket and press **Report it**. It opens the report page with the details filled in, and a folder with the picture. Drag the picture into the page.
+- **It got a ticket wrong:** press **Wrong?** on the panel and pick what it should have been. Or, later on, click the cog, then **Tickets**, pick the ticket and press **Report it**. It opens the report page with the details filled in, and a folder with the picture. Drag the picture into the page.
 - **Anything else:** [fill this in](https://github.com/DJKieranl29/br-ticket-checker/issues/new?template=problem.yml) with a screenshot of the whole game window.
 
 You need a free GitHub account. Reports are public. The picture from **Report it** has the chat and player list covered up, but check it for other players' names before you send it.

@@ -32,7 +32,7 @@ GUARD = (("panel", "This is your panel", "It sits in the corner of the game and 
           "Rejected. E won't accept a ticket that the checker says is invalid."),
          ("doors", "Doors come first", "Open a ticket when you should be at the doors and an alarm goes off. Press Q to cancel the ticket.",
           "Now you're free to watch the doors."),
-         ("end", "You're ready", "Get on a train, scroll its timetable and start checking. If a result's wrong, press Wrong? on the panel. "
+         ("end", "You're ready", "Get on a train, scroll its timetable and start checking. If a result's wrong, press Wrong? on the panel to report it. "
           "You can see this again from Settings.", ""))
 DRIVER = (("drive", "Your screen stays clear", "Nothing's in the way until you're nearly at a station. Hold Drive to set off.",
            "There's your card. It goes away again once you've left the station."),

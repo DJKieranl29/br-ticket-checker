@@ -65,6 +65,11 @@ t.update({"from": "Leaton", "to": "Cuffley"})
 q = parse_qs(urlparse(news.link(t)).query)
 form = Path(".github/ISSUE_TEMPLATE/problem.yml").read_text(encoding="utf-8")
 ok("a report has the ticket filled in", 'Date: 1 Jan & "2"' in q["read"][0] and "Leaton to Cuffley" in q["read"][0] and q["version"] == [VERSION], q)
+long = {**{k: "" for k in ("kind", "from", "to", "day", "discount", "card")}, "verdict": "CHECK", "why": [], "wrong": "Should be valid", "note": "The date's fine",
+        "stops": ["Belmond Green"] * 200, "read": "word " * 900, "allowed": ["Off-Peak"] * 90, "blocked": [], "game": {"title": "Ticket wrongly rejected", "why": ""}}
+q = parse_qs(urlparse(news.link(long)).query)
+ok("and what it should have been", "Should be valid" in q["what"][0] and "The date's fine" in q["what"][0] and "wrongly rejected" in q["read"][0], q["what"])
+ok("but never too long to open", len(news.link(long)) < 6000, len(news.link(long)))
 ok("every part of it is on the form", all(f"id: {k}\n" in form for k in q if k != "template"), list(q))
 d = Path(tempfile.mkdtemp())
 news.DATA = d

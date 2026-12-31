@@ -61,9 +61,17 @@ def link(ticket=None):
     fill = {"template": "problem.yml", "version": VERSION}
     if ticket:
         said = ticket["verdict"] + (": " + "; ".join(ticket["why"]) if ticket["why"] else "")
-        fill["what"] = "It read a ticket wrong."
+        fill["what"] = "It got a ticket wrong." + (f" {ticket['wrong']}." if ticket.get("wrong") else "") + (f"\n{ticket['note']}" if ticket.get("note") else "")
         fill["read"] = (f"{said}\n{ticket['kind'] or '?'}, {ticket['from'] or '?'} to {ticket['to'] or '?'}, {ticket['day'] or 'no date'}"
                         f"\nFourthcard: ticket says {ticket['discount'] or 'none'}, card {ticket['card'] or 'none shown'}")
+        # what it had to go on. Kept short, as a link can only be so long
+        if ticket.get("game"):
+            fill["read"] += f"\nThe game said: {ticket['game']['title']}"
+        for name, key in (("Train", "train"), ("Stops", "stops"), ("Allowed", "allowed"), ("Not allowed", "blocked"), ("Read", "read")):
+            said = ticket.get(key) or ""
+            said = " ".join((", ".join(map(str, said)) if isinstance(said, list) else str(said)).split())
+            if said:
+                fill["read"] += f"\n{name}: {said[:600]}"
     return HOME + "/issues/new?" + urlencode(fill)
 
 

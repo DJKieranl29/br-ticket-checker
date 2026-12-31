@@ -116,4 +116,28 @@ j.arrived("1B22", "Leaton", None)
 j.arrived("1B22", "Rowton", 60)
 j.finish()
 ok("ended early: still a summary", j.done and j.done["train"] == "1B22")
+
+# ---------- reporting a ticket ----------
+class Kept:
+    t = {"id": "1", "verdict": "VALID", "wrong": "Something else"}
+    mark = lambda self, tid, what: self.t.update(wrong=what)
+    get = lambda self, tid: self.t
+
+
+sent = []
+r = notice.Report(root, Kept(), sent.append, clock)
+r.ask(Kept.t, game)
+root.update()
+ok("a valid one can only be invalid, or something else", list(r.picks) == ["Should be invalid", "Something else"])
+press(r.no)
+ok("marking it sends nothing", not r.win and not sent)
+r.ask(Kept.t, game)
+root.update()
+press(r.picks["Should be invalid"])
+ok("reporting marks it and opens the report", not r.win and sent and sent[0]["wrong"] == "Should be invalid")
+r.ask({**Kept.t, "verdict": "CHECK"}, game)
+ok("one it couldn't read could be either", list(r.picks) == ["Should be valid", "Should be invalid"])
+t[0] += 31
+r.run_down()
+ok("and it goes away by itself", not r.win and len(sent) == 1)
 print("failed:", bad)
