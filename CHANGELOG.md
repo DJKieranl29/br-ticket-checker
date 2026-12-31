@@ -2,6 +2,14 @@
 
 The Changelog tab in the ticket checker shows this page.
 
+## 1.10.0 - 31 Dec 2026
+
+- **New:** a tutorial the first time you use guard or driver mode, with a pretend game to try things in.
+- **New:** **How to guard**, which takes you through a whole stop, from getting to your local door to leaving the platform. It's at the end of the guard tutorial and in Settings.
+- **New:** **Wrong?** on the panel now offers to report the ticket on GitHub, with the details filled in.
+- **New:** it offers a shortcut on your desktop, and helps you pin it to the taskbar (or the Dock on a Mac).
+- **Better:** the overlay puts itself back on top if another always-on-top program gets over it.
+
 ## 1.9.3 - 30 Dec 2026
 
 - **New:** use your own sound when you're nearly at a station or passing point. Pick a .wav or .mp3 under **Driver mode** in Settings.
